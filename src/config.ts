@@ -72,11 +72,11 @@ function fromProfile(name: string): WaroConfig {
     throw new Error(`profile '${name}' not found in ${path}. Available profiles: ${avail}`);
   }
   if (!p.api_key) throw new Error(`api_key is empty for profile '${name}' in ${path}`);
-  return { apiUrl: p.api_url ?? "https://api.warolabs.com", apiKey: p.api_key, profileName: name };
+  return { apiUrl: p.api_url ?? "https://api.warocol.com", apiKey: p.api_key, profileName: name };
 }
 
 function fromEnvVars(profileName?: string): WaroConfig {
-  const apiUrl = nonEmptyEnv("WARO_API_URL") ?? "https://api.warolabs.com";
+  const apiUrl = nonEmptyEnv("WARO_API_URL") ?? "https://api.warocol.com";
   const apiKey = nonEmptyEnv("WARO_API_KEY");
   if (!apiKey) throw new Error("WARO_API_KEY env var is required. Set it in env or ~/.waro/config.toml");
   return { apiUrl, apiKey, profileName };

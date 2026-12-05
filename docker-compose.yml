@@ -7,7 +7,7 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
     environment:
-      - WARO_API_URL=${WARO_API_URL:-https://api.warolabs.com}
+      - WARO_API_URL=${WARO_API_URL:-https://api.warocol.com}
       - WARO_API_KEY=${WARO_API_KEY:-} # optional fallback single-tenant; per-request waro_sk preferred
       - WARO_PROFILE=${WARO_PROFILE:-}
       - MCP_PORT=8090
