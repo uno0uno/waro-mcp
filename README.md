@@ -56,7 +56,7 @@ Stdio (local):
     "waro-mcp": {
       "command": "node",
       "args": ["/ABSOLUTE/PATH/waro-mcp/build/index.js"],
-      "env": { "WARO_API_KEY": "waro_sk_xxx", "WARO_API_URL": "https://api.warolabs.com" }
+      "env": { "WARO_API_KEY": "waro_sk_xxx", "WARO_API_URL": "https://api.warocol.com" }
     }
   }
 }
@@ -79,7 +79,7 @@ Remote (HTTP — multitenant, el cliente usa su propia waro_sk):
 Legacy (MCP_AUTH_TOKEN solo si el servidor lo exige, no es el waro_sk):
 `Authorization: Bearer $MCP_AUTH_TOKEN` — deprecated, usa `waro_sk`.
 
-Default `WARO_API_URL` is `https://api.warolabs.com` — override via `WARO_API_URL` env or profile `api_url` in `~/.waro/config.toml`. Supports `WARO_PROFILE` (same as `waro-cli/src/config.rs:28`).
+Default `WARO_API_URL` is `https://api.warocol.com` — override via `WARO_API_URL` env or profile `api_url` in `~/.waro/config.toml`. Supports `WARO_PROFILE` (same as `waro-cli/src/config.rs:28`).
 
 ## Tools (26)
 

@@ -60,7 +60,7 @@ async function handler(req: http.IncomingMessage, res: http.ServerResponse) {
 
   const getConfig = waroKey
     ? () => {
-        const apiUrl = (process.env.WARO_API_URL ?? "").trim() || "https://api.warolabs.com";
+        const apiUrl = (process.env.WARO_API_URL ?? "").trim() || "https://api.warocol.com";
         // Do not reuse loadConfig apiUrl when waroKey present to avoid mixing tenant profile URL with different tenant key
         return { apiUrl, apiKey: waroKey };
       }

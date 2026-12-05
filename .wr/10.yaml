@@ -1,0 +1,39 @@
+issue: 10
+title: "fix(mcp): default WARO_API_URL to https://api.warocol.com via env"
+repo: waro-mcp
+repo_remote: uno0uno/waro-mcp
+cwd: /Users/saifer/Documents/ANDERSON/WEBS/WARO COLOMBIA/waro-mcp
+stack: node
+branch: wr-10-fix-mcp-api-url-env
+worktree: /Users/saifer/Documents/ANDERSON/WEBS/WORKTREES/wr-10-fix-mcp-api-url-env-waro-mcp
+paths:
+  - src/config.ts
+  - src/http.ts
+  - docker-compose.yml
+  - README.md
+  - SKILL.md
+ac:
+  - src/config.ts:75 default apiUrl cambia de https://api.warolabs.com a https://api.warocol.com (fromProfile)
+  - src/config.ts:79 default apiUrl cambia en fromEnvVars
+  - src/http.ts:63 fallback per-request cambia a https://api.warocol.com
+  - docker-compose.yml:10 WARO_API_URL default cambia a https://api.warocol.com
+  - README.md y SKILL.md docs reflejan nuevo default
+  - health y waro_ping Ok, api.warocol.com/health 200
+out_of_scope:
+  - contratos /v1/* y front/api
+hints:
+  entry: "src/http.ts:62 getConfig per-request waro_sk"
+  pattern: "src/config.ts:11 nonEmptyEnv, docker-compose.yml:10 WARO_API_URL"
+  tests: "npm run build && node build/http.js --help; curl http://127.0.0.1:8090/health"
+  lessons: "none"
+lessons_checked:
+  - query: "waro-mcp env"
+    hit: false
+    reused: ""
+risk:
+  sensitive: false
+  areas: []
+skip:
+  audits: []
+next:
+  after_pr: "Hostinger: WARO_API_URL=https://api.warocol.com docker compose up -d"

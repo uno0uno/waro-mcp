@@ -10,13 +10,13 @@ Replaces `waro-cli/SKILL.md` for MCP hosts.
     "waro-mcp": {
       "command": "node",
       "args": ["/ABSOLUTE/PATH/waro-mcp/build/index.js"],
-      "env": { "WARO_API_KEY": "waro_sk_xxx", "WARO_API_URL": "https://api.warolabs.com" }
+      "env": { "WARO_API_KEY": "waro_sk_xxx", "WARO_API_URL": "https://api.warocol.com" }
     }
   }
 }
 ```
 
-Default `WARO_API_URL=https://api.warolabs.com` — override via `WARO_API_URL` env or `api_url` in `~/.waro/config.toml` profiles. Or use `WARO_PROFILE`.
+Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` env or `api_url` in `~/.waro/config.toml` profiles. Or use `WARO_PROFILE`.
 
 ## Invariants
 
