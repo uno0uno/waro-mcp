@@ -175,3 +175,57 @@ test("fields trims rows end-to-end and unknown fields fail validation", async ()
     assert.match(err.error.message, /unknown field 'bogus'/);
   });
 });
+
+test("waros_estimate forwards totalAmount (backend contract)", async () => {
+  await withServer(async ({ client, requests }) => {
+    const res = await client.callTool({ name: "waros_estimate", arguments: { total: 85000 } });
+    assert.notEqual(res.isError, true, `waros_estimate returned error: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "/v1/waros/estimate");
+    assert.deepEqual(requests[0].body, { totalAmount: 85000 });
+  });
+});
+
+test("customers_orders caps limit at 100", async () => {
+  await withServer(async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === "customers_orders");
+    assert.equal(tool.inputSchema.properties.limit.maximum, 100);
+
+    requests.length = 0;
+    const bad = await client.callTool({ name: "customers_orders", arguments: { customer_id: PROFILE_ID, limit: 101 } });
+    assert.equal(bad.isError, true);
+    assert.equal(requests.length, 0);
+
+    const ok = await client.callTool({ name: "customers_orders", arguments: { customer_id: PROFILE_ID, limit: 100 } });
+    assert.notEqual(ok.isError, true, `customers_orders returned error: ${JSON.stringify(ok)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "/v1/customers/orders");
+    assert.equal(requests[0].body.limit, 100);
+  });
+});
+
+test("dry_run still validates fields before returning", async () => {
+  await withServer(async ({ client, requests }) => {
+    const bad = await client.callTool({ name: "sales_list", arguments: { fields: "id,bogus", dry_run: true } });
+    assert.equal(bad.isError, true);
+    const err = parseResult(bad);
+    assert.equal(err.ok, false);
+    assert.equal(err.error.kind, "validation");
+    assert.match(err.error.message, /unknown field 'bogus'/);
+    assert.equal(requests.length, 0);
+
+    const badMetrics = await client.callTool({
+      name: "customers_metrics",
+      arguments: { fields: "summary,bogus", dry_run: true },
+    });
+    assert.equal(badMetrics.isError, true);
+    assert.equal(parseResult(badMetrics).error.kind, "validation");
+    assert.equal(requests.length, 0);
+
+    const ok = await client.callTool({ name: "sales_list", arguments: { fields: "id,status", dry_run: true } });
+    assert.notEqual(ok.isError, true);
+    assert.equal(parseResult(ok).dry_run, true);
+    assert.equal(requests.length, 0);
+  });
+});

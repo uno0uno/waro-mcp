@@ -1,0 +1,295 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Waro Colombia FastAPI Service",
+  "version": "1.0.0"
+ },
+ "paths": {
+  "/v1/restaurant": {
+   "get": {
+    "operationId": "get_restaurant_profile_v1_restaurant_get",
+    "summary": "Get Restaurant Profile"
+   }
+  },
+  "/v1/menu": {
+   "get": {
+    "operationId": "get_restaurant_menu_v1_menu_get",
+    "summary": "Get Restaurant Menu"
+   }
+  },
+  "/v1/sales": {
+   "post": {
+    "operationId": "get_sales_v1_sales_post",
+    "summary": "Get Sales"
+   }
+  },
+  "/v1/sales/metrics": {
+   "post": {
+    "operationId": "get_sales_metrics_v1_sales_metrics_post",
+    "summary": "Get Sales Metrics"
+   }
+  },
+  "/v1/sales/detail": {
+   "post": {
+    "operationId": "get_sale_v1_sales_detail_post",
+    "summary": "Get Sale"
+   }
+  },
+  "/v1/menu/products": {
+   "post": {
+    "operationId": "get_menu_products_v1_menu_products_post",
+    "summary": "Get Menu Products"
+   }
+  },
+  "/v1/menu/recipes": {
+   "post": {
+    "operationId": "get_menu_recipes_v1_menu_recipes_post",
+    "summary": "Get Menu Recipes"
+   }
+  },
+  "/v1/menu/modifiers": {
+   "post": {
+    "operationId": "get_menu_modifiers_v1_menu_modifiers_post",
+    "summary": "Get Menu Modifiers"
+   }
+  },
+  "/v1/customers": {
+   "post": {
+    "operationId": "get_customers_v1_customers_post",
+    "summary": "Get Customers"
+   }
+  },
+  "/v1/customers/detail": {
+   "post": {
+    "operationId": "get_customer_detail_v1_customers_detail_post",
+    "summary": "Get Customer Detail"
+   }
+  },
+  "/v1/customers/orders": {
+   "post": {
+    "operationId": "get_customer_orders_v1_customers_orders_post",
+    "summary": "Get Customer Orders"
+   }
+  },
+  "/v1/customers/metrics": {
+   "post": {
+    "operationId": "get_customers_metrics_v1_customers_metrics_post",
+    "summary": "Get Customers Metrics"
+   }
+  },
+  "/v1/queries/schema": {
+   "get": {
+    "operationId": "get_queries_schema_v1_queries_schema_get",
+    "summary": "Get Queries Schema"
+   }
+  },
+  "/v1/queries/run": {
+   "post": {
+    "operationId": "run_queryspec_v1_queries_run_post",
+    "summary": "Run Queryspec"
+   }
+  },
+  "/v1/inventory/stock": {
+   "post": {
+    "operationId": "get_procurement_inventory_stock_v1_inventory_stock_post",
+    "summary": "Get Procurement Inventory Stock"
+   }
+  },
+  "/v1/inventory/movements": {
+   "post": {
+    "operationId": "get_procurement_inventory_movements_v1_inventory_movements_post",
+    "summary": "Get Procurement Inventory Movements"
+   }
+  },
+  "/v1/purchases/direct": {
+   "post": {
+    "operationId": "get_procurement_direct_purchases_v1_purchases_direct_post",
+    "summary": "Get Procurement Direct Purchases"
+   }
+  },
+  "/v1/suppliers": {
+   "post": {
+    "operationId": "get_procurement_suppliers_v1_suppliers_post",
+    "summary": "Get Procurement Suppliers"
+   }
+  },
+  "/v1/analytics/menu-analysis": {
+   "post": {
+    "operationId": "get_analytics_menu_analysis_v1_analytics_menu_analysis_post",
+    "summary": "Get Analytics Menu Analysis"
+   }
+  },
+  "/v1/analytics/food-cost": {
+   "post": {
+    "operationId": "get_analytics_food_cost_v1_analytics_food_cost_post",
+    "summary": "Get Analytics Food Cost"
+   }
+  },
+  "/v1/analytics/alerts": {
+   "post": {
+    "operationId": "get_analytics_alerts_v1_analytics_alerts_post",
+    "summary": "Get Analytics Alerts"
+   }
+  },
+  "/v1/analytics/data-quality": {
+   "post": {
+    "operationId": "get_analytics_data_quality_v1_analytics_data_quality_post",
+    "summary": "Get Analytics Data Quality"
+   }
+  },
+  "/v1/analytics/cohort": {
+   "post": {
+    "operationId": "get_analytics_cohort_v1_analytics_cohort_post",
+    "summary": "Get Analytics Cohort"
+   }
+  },
+  "/v1/analytics/rfm": {
+   "post": {
+    "operationId": "get_analytics_rfm_v1_analytics_rfm_post",
+    "summary": "Get Analytics Rfm"
+   }
+  },
+  "/v1/financial/products": {
+   "post": {
+    "operationId": "get_financial_products_v1_financial_products_post",
+    "summary": "Get Financial Products"
+   }
+  },
+  "/v1/waros/customer-summary": {
+   "post": {
+    "operationId": "get_waros_customer_summary_v1_waros_customer_summary_post",
+    "summary": "Get Waros Customer Summary"
+   }
+  },
+  "/v1/waros/balances": {
+   "post": {
+    "operationId": "get_waros_customers_balances_v1_waros_balances_post",
+    "summary": "Get Waros Customers Balances"
+   }
+  },
+  "/v1/waros/estimate": {
+   "post": {
+    "operationId": "get_waros_estimate_v1_waros_estimate_post",
+    "summary": "Get Waros Estimate"
+   }
+  },
+  "/v1/analytics/churn-risk": {
+   "post": {
+    "operationId": "get_analytics_churn_risk_v1_analytics_churn_risk_post",
+    "summary": "Get Analytics Churn Risk"
+   }
+  },
+  "/v1/waros/customer-history": {
+   "post": {
+    "operationId": "get_waros_customer_history_v1_waros_customer_history_post",
+    "summary": "Get Waros Customer History"
+   }
+  },
+  "/v1/analytics/waros": {
+   "post": {
+    "operationId": "get_analytics_waros_v1_analytics_waros_post",
+    "summary": "Get Analytics Waros"
+   }
+  },
+  "/v1/cart/batch": {
+   "post": {
+    "operationId": "create_cart_batch_v1_cart_batch_post",
+    "summary": "Create Cart Batch"
+   }
+  },
+  "/v1/cart/session/{session_id}": {
+   "get": {
+    "operationId": "get_cart_by_session_v1_cart_session__session_id__get",
+    "summary": "Get Cart By Session"
+   }
+  },
+  "/v1/cart/{cart_id}/delivery": {
+   "put": {
+    "operationId": "update_delivery_info_v1_cart__cart_id__delivery_put",
+    "summary": "Update Delivery Info"
+   }
+  },
+  "/v1/cart/{cart_id}/items/{item_id}": {
+   "delete": {
+    "operationId": "delete_cart_item_v1_cart__cart_id__items__item_id__delete",
+    "summary": "Delete Cart Item"
+   }
+  },
+  "/v1/cart/{cart_id}": {
+   "delete": {
+    "operationId": "clear_cart_v1_cart__cart_id__delete",
+    "summary": "Clear Cart"
+   }
+  },
+  "/v1/cart/{cart_id}/verify": {
+   "post": {
+    "operationId": "verify_cart_v1_cart__cart_id__verify_post",
+    "summary": "Verify Cart"
+   }
+  },
+  "/v1/cart/{cart_id}/checkout": {
+   "post": {
+    "operationId": "checkout_cart_v1_v1_cart__cart_id__checkout_post",
+    "summary": "Checkout Cart V1"
+   }
+  },
+  "/v1/addresses": {
+   "post": {
+    "operationId": "create_address_v1_addresses_post",
+    "summary": "Create Address"
+   }
+  },
+  "/v1/addresses/customer/{customer_id}": {
+   "get": {
+    "operationId": "get_customer_addresses_v1_addresses_customer__customer_id__get",
+    "summary": "Get Customer Addresses"
+   }
+  },
+  "/v1/addresses/{address_id}": {
+   "put": {
+    "operationId": "update_address_v1_addresses__address_id__put",
+    "summary": "Update Address"
+   },
+   "delete": {
+    "operationId": "delete_address_v1_addresses__address_id__delete",
+    "summary": "Delete Address"
+   }
+  },
+  "/v1/addresses/{address_id}/set-default": {
+   "patch": {
+    "operationId": "set_default_address_v1_addresses__address_id__set_default_patch",
+    "summary": "Set Default Address"
+   }
+  },
+  "/v1/otp/send": {
+   "post": {
+    "operationId": "v1_send_otp_v1_otp_send_post",
+    "summary": "V1 Send Otp"
+   }
+  },
+  "/v1/otp/verify": {
+   "post": {
+    "operationId": "v1_verify_otp_v1_otp_verify_post",
+    "summary": "V1 Verify Otp"
+   }
+  },
+  "/v1/otp/resend": {
+   "post": {
+    "operationId": "v1_resend_otp_v1_otp_resend_post",
+    "summary": "V1 Resend Otp"
+   }
+  },
+  "/v1/customer/validate": {
+   "post": {
+    "operationId": "v1_validate_customer_v1_customer_validate_post",
+    "summary": "V1 Validate Customer"
+   }
+  },
+  "/v1/product/{product_id}": {
+   "get": {
+    "operationId": "v1_get_product_detail_v1_product__product_id__get",
+    "summary": "V1 Get Product Detail"
+   }
+  }
+ }
+}

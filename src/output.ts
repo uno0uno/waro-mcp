@@ -57,14 +57,16 @@ function filterData(data: unknown, shape: CommandContract["shape"], fields: stri
 }
 
 // Keeps container keys (e.g. data.menu_items) while trimming field objects inside them.
-function filterNested(value: unknown, fields: string[]): unknown {
+// Top-level scalar metadata (e.g. data-quality score, alerts total) is preserved.
+function filterNested(value: unknown, fields: string[], depth = 0): unknown {
   if (Array.isArray(value)) return value.map((item) => pickFields(item, fields));
   if (!isRecord(value)) return value;
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
     if (fields.includes(key)) out[key] = child;
     else if (Array.isArray(child)) out[key] = child.map((item) => pickFields(item, fields));
-    else if (isRecord(child)) out[key] = filterNested(child, fields);
+    else if (isRecord(child)) out[key] = filterNested(child, fields, depth + 1);
+    else if (depth === 0) out[key] = child;
   }
   return out;
 }
@@ -115,6 +117,6 @@ function paginationForContract(value: unknown, contract: CommandContract): unkno
   const v = value as Record<string, unknown>;
   if (v["pagination"]) return v["pagination"];
   const p: Record<string, unknown> = {};
-  for (const k of ["limit","offset","total","hasMore"]) if (k in v) p[k] = v[k];
+  for (const k of ["limit","offset","total","total_count","hasMore"]) if (k in v) p[k] = v[k];
   return Object.keys(p).length ? p : null;
 }

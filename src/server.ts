@@ -34,6 +34,17 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
     }
   }
 
+  function fieldsValidationError(contract: CommandContract, fields?: string) {
+    try {
+      validateFields(contract.fields, fields);
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const err = toAgentError(contract.command, msg, "validation");
+      return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
+    }
+  }
+
   server.registerTool("waro_ping", { description: "Health check — returns ok.", inputSchema: z.object({}) }, async () => ({
     content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 27 tools available" }) }],
   }));
@@ -42,7 +53,11 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   server.registerTool("sales_list", { description: salesList.description, inputSchema: z.object({ limit: z.number().min(1).max(250).default(50).describe("Max results 1-250"), offset: z.number().min(0).default(0), payment_method: z.enum(["cash","card","digital"]).optional(), status: z.enum(["completed","cancelled","pending"]).optional(), date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), timezone: z.string().default("America/Bogota"), sort_field: z.enum(["order_date","order_number","total_amount","customer_name","payment_method"]).default("order_date"), sort_direction: z.enum(["asc","desc"]).default("desc"), fields: z.string().optional().describe("Comma-separated response fields"), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.status) validateEnum("status", a.status, ["completed","cancelled","pending"]);
-    if (a.dry_run) return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(salesList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    }
     return callWithAgent(salesList, { limit: a.limit, offset: a.offset, paymentMethod: a.payment_method, status: a.status, dateFrom: a.date_from, dateTo: a.date_to, timezone: a.timezone, sortField: a.sort_field, sortDirection: a.sort_direction }, a.fields);
   });
 
@@ -50,38 +65,60 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   server.registerTool("sales_metrics", { description: salesMetrics.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), group_by: z.enum(["date","weekday","hour","product","payment","ticket"]).optional(), timezone: z.string().default("America/Bogota"), limit: z.number().min(1).max(100).default(20), sort_by: z.enum(["quantity","revenue"]).default("quantity"), ranges: z.string().optional(), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_date_to) validateDate("compare-date-to", a.compare_date_to);
-    if (a.dry_run) return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(salesMetrics, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    }
     return callWithAgent(salesMetrics, { dateFrom: a.date_from, dateTo: a.date_to, groupBy: a.group_by, timezone: a.timezone, limit: a.limit, sortBy: a.sort_by, ranges: a.ranges, compareTo: a.compare_to, compareFrom: a.compare_from, compareDateTo: a.compare_date_to }, a.fields);
   });
 
   const salesDetail = requireContract("sales detail");
   server.registerTool("sales_detail", { description: salesDetail.description, inputSchema: z.object({ order_id: z.string().describe("Order UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
-    validateUuid("order-id", a.order_id); if (a.dry_run) return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    validateUuid("order-id", a.order_id);
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(salesDetail, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    }
     return callWithAgent(salesDetail, { orderId: a.order_id }, a.fields);
   });
 
   const customersList = requireContract("customers list");
   server.registerTool("customers_list", { description: customersList.description, inputSchema: z.object({ limit: z.number().min(1).max(250).default(50), offset: z.number().min(0).default(0), search: z.string().optional().describe("Partial name or phone search"), date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), timezone: z.string().default("America/Bogota"), sort_field: z.enum(["total_spent","order_count","last_order_date","avg_ticket"]).default("total_spent"), sort_direction: z.enum(["asc","desc"]).default("desc"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
-    if (a.dry_run) return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(customersList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    }
     return callWithAgent(customersList, { limit: a.limit, offset: a.offset, search: a.search, dateFrom: a.date_from, dateTo: a.date_to, timezone: a.timezone, sortField: a.sort_field, sortDirection: a.sort_direction }, a.fields);
   });
 
   const customersDetail = requireContract("customers detail");
   server.registerTool("customers_detail", { description: customersDetail.description, inputSchema: z.object({ customer_id: z.string().describe("Customer UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
-    validateUuid("customer-id", a.customer_id); if (a.dry_run) return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true }, null, 2) }] };
+    validateUuid("customer-id", a.customer_id);
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(customersDetail, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true }, null, 2) }] };
+    }
     return callWithAgent(customersDetail, { customerId: a.customer_id }, a.fields);
   });
 
   const customersOrders = requireContract("customers orders");
-  server.registerTool("customers_orders", { description: customersOrders.description, inputSchema: z.object({ customer_id: z.string(), limit: z.number().min(1).max(250).default(50), offset: z.number().min(0).default(0), date_from: z.string().optional(), date_to: z.string().optional(), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => callWithAgent(customersOrders, { customerId: a.customer_id, limit: a.limit, offset: a.offset, dateFrom: a.date_from, dateTo: a.date_to }, a.fields));
+  server.registerTool("customers_orders", { description: customersOrders.description, inputSchema: z.object({ customer_id: z.string(), limit: z.number().min(1).max(100).default(50).describe("Max results 1-100"), offset: z.number().min(0).default(0), date_from: z.string().optional(), date_to: z.string().optional(), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => callWithAgent(customersOrders, { customerId: a.customer_id, limit: a.limit, offset: a.offset, dateFrom: a.date_from, dateTo: a.date_to }, a.fields));
 
   const customersMetrics = requireContract("customers metrics");
   server.registerTool("customers_metrics", { description: customersMetrics.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), group_by: z.enum(["date","weekday","month"]).optional(), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), timezone: z.string().default("America/Bogota"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_date_to) validateDate("compare-date-to", a.compare_date_to);
     if (a.group_by) validateEnum("group-by", a.group_by, ["date","weekday","month"]);
-    if (a.dry_run) return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(customersMetrics, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    }
     return callWithAgent(customersMetrics, { dateFrom: a.date_from, dateTo: a.date_to, groupBy: a.group_by, compareTo: a.compare_to, compareFrom: a.compare_from, compareDateTo: a.compare_date_to, timezone: a.timezone }, a.fields);
   });
 
@@ -141,7 +178,7 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   });
 
   const warosEstimate = requireContract("waros estimate");
-  server.registerTool("waros_estimate", { description: warosEstimate.description, inputSchema: z.object({ total: z.number().describe("Purchase total"), customer_id: z.string().optional() }) }, async (a) => callWithAgent(warosEstimate, { total: a.total, customerId: a.customer_id }));
+  server.registerTool("waros_estimate", { description: warosEstimate.description, inputSchema: z.object({ total: z.number().describe("Purchase total"), customer_id: z.string().optional() }) }, async (a) => callWithAgent(warosEstimate, { totalAmount: a.total, customerId: a.customer_id }));
 
   const warosBalances = requireContract("waros balances");
   server.registerTool("waros_balances", { description: warosBalances.description, inputSchema: z.object({ profile_ids: z.array(z.string()).describe("Profile IDs"), fields: z.string().optional() }) }, async (a) => callWithAgent(warosBalances, { profileIds: a.profile_ids }, a.fields));
