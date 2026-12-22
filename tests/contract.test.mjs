@@ -182,3 +182,19 @@ test("batch 2 read contracts match real payload shapes", () => {
   const suppliers = contractFor("suppliers list");
   assert.equal(suppliers.fields.includes("access_token"), false);
 });
+
+test("agent metrics overview contract matches real payload shape", () => {
+  const contract = contractFor("agent metrics overview");
+  assert.ok(contract, "missing contract agent metrics overview");
+  assert.equal(contract.method, "POST");
+  assert.equal(contract.path, "/v1/agent/metrics/overview");
+  assert.equal(contract.scope, "read");
+  assert.equal(contract.shape, "data_object");
+  assert.equal(contract.rowPath, "data");
+  assert.equal(contract.paginates, false);
+  for (const field of ["period", "sales", "margin", "customers", "inventory", "alerts", "quality", "deltas"]) {
+    assert.ok(contract.fields.includes(field), `agent metrics overview missing field ${field}`);
+  }
+  assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"]);
+  assert.deepEqual(contract.defaultFields, ["data", "meta", "success"]);
+});
