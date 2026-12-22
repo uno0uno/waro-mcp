@@ -45,15 +45,26 @@ function parseResult(result) {
   return JSON.parse(text);
 }
 
-test("tool list exposes 27 tools, new waros tools and no dead 'all' param", async () => {
+test("tool list exposes 34 tools, batch 2 tools and no dead 'all' param", async () => {
   await withServer(async ({ client }) => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 27);
+    assert.equal(tools.length, 34);
     const names = tools.map((t) => t.name);
     assert.equal(names.includes("waros_customer"), false);
     assert.ok(names.includes("waros_customer_summary"));
     assert.ok(names.includes("waros_customer_history"));
     assert.ok(names.includes("queries_run"));
+    for (const name of [
+      "inventory_stock",
+      "inventory_movements",
+      "purchases_direct",
+      "suppliers_list",
+      "restaurant_profile",
+      "menu_public",
+      "product_detail",
+    ]) {
+      assert.ok(names.includes(name), `missing ${name}`);
+    }
 
     const salesList = tools.find((t) => t.name === "sales_list");
     const customersList = tools.find((t) => t.name === "customers_list");
@@ -119,6 +130,92 @@ test("new params are forwarded with exact API body keys", async () => {
       path: "/v1/analytics/menu-analysis",
       body: { limit: 25 },
     },
+    {
+      tool: "inventory_stock",
+      args: {
+        limit: 10,
+        offset: 5,
+        search: "papa",
+        status_filter: "low",
+        category: "Aceites",
+        unit: "gr",
+        sort_field: "ingredient_name",
+        sort_direction: "asc",
+      },
+      path: "/v1/inventory/stock",
+      body: {
+        limit: 10,
+        offset: 5,
+        search: "papa",
+        statusFilter: "low",
+        category: "Aceites",
+        unit: "gr",
+        sortField: "ingredient_name",
+        sortDirection: "asc",
+      },
+    },
+    {
+      tool: "inventory_movements",
+      args: {
+        limit: 5,
+        offset: 2,
+        ingredient_id: PROFILE_ID,
+        movement_type: "consumption",
+        quantity_direction: "negative",
+        start_date: "2026-12-01",
+        end_date: "2026-12-22",
+      },
+      path: "/v1/inventory/movements",
+      body: {
+        limit: 5,
+        offset: 2,
+        ingredientId: PROFILE_ID,
+        movementType: "consumption",
+        quantityDirection: "negative",
+        startDate: "2026-12-01",
+        endDate: "2026-12-22",
+      },
+    },
+    {
+      tool: "purchases_direct",
+      args: {
+        page: 2,
+        limit: 10,
+        search: "WR-CD",
+        status: "paid",
+        supplier_id: PROFILE_ID,
+        date_filter: "1_month",
+      },
+      path: "/v1/purchases/direct",
+      body: {
+        page: 2,
+        limit: 10,
+        search: "WR-CD",
+        status: "paid",
+        supplierId: PROFILE_ID,
+        dateFilter: "1_month",
+      },
+    },
+    {
+      tool: "suppliers_list",
+      args: {
+        page: 2,
+        limit: 10,
+        search: "Pollo",
+        search_field: "name",
+        is_active: true,
+        payment_terms: "contado",
+      },
+      path: "/v1/suppliers",
+      body: {
+        page: 2,
+        limit: 10,
+        search: "Pollo",
+        searchField: "name",
+        isActive: true,
+        paymentTerms: "contado",
+      },
+    },
   ];
 
   await withServer(async ({ client, requests }) => {
@@ -132,6 +229,73 @@ test("new params are forwarded with exact API body keys", async () => {
         assert.deepEqual(requests[0].body[key], value, `${c.tool} body.${key}`);
       }
     }
+  });
+});
+
+test("GET read tools use exact paths, menu query and product interpolation", async () => {
+  await withServer(async ({ client, requests }) => {
+    let res = await client.callTool({ name: "restaurant_profile", arguments: {} });
+    assert.notEqual(res.isError, true, `restaurant_profile returned error: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "/v1/restaurant");
+    let env = parseResult(res);
+    assert.equal(env.schema_version, "waro.agent.v1");
+    assert.equal(env.path, "/v1/restaurant");
+
+    requests.length = 0;
+    res = await client.callTool({ name: "menu_public", arguments: { category_id: PROFILE_ID } });
+    assert.notEqual(res.isError, true, `menu_public returned error: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, `/v1/menu?category_id=${PROFILE_ID}`);
+    env = parseResult(res);
+    assert.equal(env.path, "/v1/menu");
+    assert.equal(env.row_path, "data");
+
+    requests.length = 0;
+    res = await client.callTool({ name: "product_detail", arguments: { product_id: PROFILE_ID } });
+    assert.notEqual(res.isError, true, `product_detail returned error: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, `/v1/product/${PROFILE_ID}`);
+    env = parseResult(res);
+    assert.equal(env.path, "/v1/product/{product_id}");
+    assert.equal(env.method, "GET");
+
+    requests.length = 0;
+    const bad = await client.callTool({ name: "product_detail", arguments: { product_id: "not-a-uuid" } });
+    assert.equal(bad.isError, true);
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("batch 2 dry_run validates fields and skips network", async () => {
+  await withServer(async ({ client, requests }) => {
+    let res = await client.callTool({
+      name: "suppliers_list",
+      arguments: { fields: "name,bogus", dry_run: true },
+    });
+    assert.equal(res.isError, true);
+    const err = parseResult(res);
+    assert.equal(err.ok, false);
+    assert.equal(err.error.kind, "validation");
+    assert.match(err.error.message, /unknown field 'bogus'/);
+
+    res = await client.callTool({
+      name: "suppliers_list",
+      arguments: { fields: "name,phone", dry_run: true },
+    });
+    assert.notEqual(res.isError, true, `suppliers_list dry_run returned error: ${JSON.stringify(res)}`);
+    assert.equal(parseResult(res).dry_run, true);
+    assert.equal(requests.length, 0);
+
+    res = await client.callTool({
+      name: "product_detail",
+      arguments: { product_id: PROFILE_ID, fields: "id,name", dry_run: true },
+    });
+    assert.notEqual(res.isError, true, `product_detail dry_run returned error: ${JSON.stringify(res)}`);
+    const out = parseResult(res);
+    assert.equal(out.dry_run, true);
+    assert.equal(out.path, `/v1/product/${PROFILE_ID}`);
+    assert.equal(requests.length, 0);
   });
 });
 

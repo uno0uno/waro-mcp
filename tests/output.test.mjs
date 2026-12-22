@@ -483,6 +483,132 @@ test("financial products: rows come from top-level products and analytics metada
   assert.deepEqual(trimmed.data, { categories: ["Postres"], metrics, insights, filters });
 });
 
+test("suppliers list strips access_token recursively and masks phones in rows and data", () => {
+  const supplier = {
+    id: "s1",
+    name: "Proveedor",
+    phone: "3001234567",
+    access_token: "secret-token",
+    contact_info: { phone: "6015551234", access_token: "nested-token", email: "p@example.com" },
+  };
+  const value = {
+    success: true,
+    data: [supplier, { id: "s2", name: "Sin telefono", phone: "", access_token: "secret-2" }],
+    total: 2,
+    page: 1,
+    limit: 50,
+    stats: {},
+    metadata: {},
+  };
+
+  const env = toAgentJson(contract("suppliers list"), value);
+  const text = JSON.stringify(env);
+  assert.equal(text.includes("access_token"), false);
+  assert.equal(text.includes("secret-token"), false);
+  assert.equal(text.includes("nested-token"), false);
+  assert.equal(text.includes("3001234567"), false);
+  assert.equal(text.includes("6015551234"), false);
+  assert.equal(env.rows[0].phone, "***4567");
+  assert.equal(env.rows[0].contact_info.phone, "***1234");
+  assert.equal(env.rows[1].phone, "");
+  assert.equal(env.rows[0].contact_info.email, "p@example.com");
+  assert.deepEqual(env.pagination, { limit: 50, total: 2 });
+
+  const objectContract = { ...contract("suppliers list"), shape: "data_object" };
+  const dataEnv = toAgentJson(objectContract, { success: true, data: { supplier } });
+  const dataText = JSON.stringify(dataEnv);
+  assert.equal(dataText.includes("access_token"), false);
+  assert.equal(dataText.includes("secret-token"), false);
+  assert.equal(dataText.includes("nested-token"), false);
+  assert.equal(dataText.includes("3001234567"), false);
+  assert.equal(dataEnv.data.supplier.phone, "***4567");
+  assert.equal(dataEnv.data.supplier.contact_info.phone, "***1234");
+
+  const filtered = toAgentJson(contract("suppliers list"), value, "name,phone");
+  assert.deepEqual(filtered.rows[0], { name: "Proveedor", phone: "***4567" });
+  assert.equal(JSON.stringify(filtered).includes("access_token"), false);
+  assert.equal(JSON.stringify(filtered).includes("3001234567"), false);
+});
+
+test("customers phones stay unchanged by default and mask with include_contact=false", () => {
+  const value = {
+    data: [
+      { customer_id: "c1", name: "Ana", phone: "3001234567", order_count: 2, total_spent: 1000 },
+    ],
+    total: 1,
+    limit: 50,
+    offset: 0,
+  };
+  const legacy = toAgentJson(contract("customers list"), value);
+  assert.equal(legacy.rows[0].phone, "3001234567");
+  assert.equal(legacy.data, null);
+
+  const masked = toAgentJson(contract("customers list"), value, undefined, { includeContact: false });
+  assert.equal(masked.rows[0].phone, "***4567");
+  assert.equal(JSON.stringify(masked).includes("3001234567"), false);
+
+  const filtered = toAgentJson(contract("customers list"), value, "name,phone");
+  assert.equal(filtered.rows[0].phone, "3001234567");
+  const filteredMasked = toAgentJson(contract("customers list"), value, "name,phone", { includeContact: false });
+  assert.deepEqual(filteredMasked.rows[0], { name: "Ana", phone: "***4567" });
+});
+
+test("batch 2 contracts expose rows, data and pagination for real shapes", () => {
+  const stock = toAgentJson(
+    contract("inventory stock"),
+    {
+      success: true,
+      data: [{ id: "i1", ingredient_name: "Papa", current_stock: 10, status: "low", secret: "leak" }],
+      total: 1,
+      limit: 250,
+      offset: 0,
+      stats: { critical_count: 1 },
+      metadata: {},
+    },
+    "id,ingredient_name,current_stock",
+  );
+  assert.equal(stock.paginates, true);
+  assert.deepEqual(stock.rows, [{ id: "i1", ingredient_name: "Papa", current_stock: 10 }]);
+  assert.deepEqual(stock.pagination, { limit: 250, offset: 0, total: 1 });
+  assert.equal(JSON.stringify(stock).includes("secret"), false);
+
+  const menu = toAgentJson(
+    contract("menu public"),
+    {
+      success: true,
+      data: {
+        restaurant_name: "Armelo",
+        categories: [{ id: "c1", name: "Burgers", secret: "x" }],
+        products: [{ id: "p1", name: "Papas" }],
+      },
+    },
+    "restaurant_name,products",
+  );
+  assert.equal(menu.rows.length, 1);
+  assert.equal(menu.data.restaurant_name, "Armelo");
+  assert.equal("categories" in menu.data, false);
+  assert.equal(JSON.stringify(menu).includes("secret"), false);
+
+  const product = toAgentJson(
+    contract("product detail"),
+    {
+      success: true,
+      data: {
+        id: "p1",
+        name: "Papas",
+        price: 5000,
+        modifier_groups: [],
+        is_available_online: true,
+        secret: "leak",
+      },
+    },
+    "id,name,price,is_available_online",
+  );
+  assert.deepEqual(product.rows, [{ id: "p1", name: "Papas", price: 5000, is_available_online: true }]);
+  assert.deepEqual(product.data, { id: "p1", name: "Papas", price: 5000, is_available_online: true });
+  assert.equal(JSON.stringify(product).includes("secret"), false);
+});
+
 test("error envelope keeps waro.agent.v1 shape", () => {
   const err = toAgentError("sales list", "unknown field 'x'", errorKind("unknown field 'x'"));
   assert.equal(err.ok, false);
