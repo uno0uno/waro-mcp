@@ -90,3 +90,95 @@ test("analytics contracts match backend response shapes", () => {
   assert.equal(financial.shape, "top_level_rows");
   assert.equal(financial.rowPath, "products");
 });
+
+test("batch 2 read contracts match real payload shapes", () => {
+  const expected = [
+    {
+      command: "inventory stock",
+      method: "POST",
+      path: "/v1/inventory/stock",
+      scope: "inventory:read",
+      shape: "data_rows",
+      rowPath: "data",
+      paginates: true,
+      fields: ["current_stock", "minimum_stock", "status", "unit_cost"],
+    },
+    {
+      command: "inventory movements",
+      method: "POST",
+      path: "/v1/inventory/movements",
+      scope: "inventory:read",
+      shape: "data_rows",
+      rowPath: "data",
+      paginates: true,
+      fields: ["movement_type", "quantity_change", "reference_number", "new_stock"],
+    },
+    {
+      command: "purchases direct",
+      method: "POST",
+      path: "/v1/purchases/direct",
+      scope: "purchases:read",
+      shape: "data_rows",
+      rowPath: "data",
+      paginates: false,
+      fields: ["purchase_number", "is_direct_entry", "supplier_id", "total_amount"],
+    },
+    {
+      command: "suppliers list",
+      method: "POST",
+      path: "/v1/suppliers",
+      scope: "suppliers:read",
+      shape: "data_rows",
+      rowPath: "data",
+      paginates: true,
+      fields: ["name", "tax_id", "phone", "is_active"],
+    },
+    {
+      command: "restaurant profile",
+      method: "GET",
+      path: "/v1/restaurant",
+      scope: "read",
+      shape: "data_object",
+      rowPath: "data",
+      paginates: false,
+      fields: ["display_name", "phone_number", "business_hours", "public_ordering_status"],
+    },
+    {
+      command: "menu public",
+      method: "GET",
+      path: "/v1/menu",
+      scope: "read",
+      shape: "data_object",
+      rowPath: "data",
+      paginates: false,
+      fields: ["restaurant_name", "categories", "products"],
+    },
+    {
+      command: "product detail",
+      method: "GET",
+      path: "/v1/product/{product_id}",
+      scope: "read",
+      shape: "data_object",
+      rowPath: "data",
+      paginates: false,
+      fields: ["id", "name", "price", "modifier_groups", "is_available_online"],
+    },
+  ];
+
+  for (const item of expected) {
+    const contract = contractFor(item.command);
+    assert.ok(contract, `missing contract ${item.command}`);
+    assert.equal(contract.method, item.method, `${item.command} method`);
+    assert.equal(contract.path, item.path, `${item.command} path`);
+    assert.equal(contract.scope, item.scope, `${item.command} scope`);
+    assert.equal(contract.shape, item.shape, `${item.command} shape`);
+    assert.equal(contract.rowPath, item.rowPath, `${item.command} rowPath`);
+    assert.equal(contract.paginates, item.paginates, `${item.command} paginates`);
+    for (const field of item.fields) {
+      assert.ok(contract.fields.includes(field), `${item.command} missing field ${field}`);
+    }
+  }
+
+  const suppliers = contractFor("suppliers list");
+  assert.equal(suppliers.fields.includes("access_token"), false);
+});

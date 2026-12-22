@@ -1,13 +1,18 @@
 import type { CommandContract } from "./contracts.js";
 
-export function toAgentJson(contract: CommandContract, value: unknown, fields?: string) {
+export interface AgentJsonOptions {
+  includeContact?: boolean;
+}
+
+export function toAgentJson(contract: CommandContract, value: unknown, fields?: string, options: AgentJsonOptions = {}) {
   const parsedFields = fields?.split(",").map((s) => s.trim()).filter(Boolean);
   const appliedFields = parsedFields && parsedFields.length ? parsedFields : undefined;
-  const rawRows = rowsForContract(value, contract);
+  const safeValue = sanitizeResponse(contract, value, options);
+  const rawRows = rowsForContract(safeValue, contract);
   const rows = appliedFields ? rawRows.map((row) => pickFields(row, appliedFields)) : rawRows;
-  const rawData = dataForContract(value, contract);
+  const rawData = dataForContract(safeValue, contract);
   const data = appliedFields ? filterData(rawData, contract.shape, appliedFields) : rawData;
-  const pagination = paginationForContract(value, contract);
+  const pagination = paginationForContract(safeValue, contract);
   return {
     schema_version: "waro.agent.v1",
     ok: true,
@@ -23,6 +28,51 @@ export function toAgentJson(contract: CommandContract, value: unknown, fields?: 
     available_fields: contract.fields,
     applied_fields: appliedFields ?? null,
   };
+}
+
+function sanitizeResponse(contract: CommandContract, value: unknown, options: AgentJsonOptions): unknown {
+  if (contract.command === "suppliers list") {
+    return sanitizeValue(value, { stripAccessToken: true, maskPhones: true });
+  }
+  // Legacy compatibility: omitted includeContact keeps current customer output; explicit false masks phones.
+  if (options.includeContact === false && isCustomerContactContract(contract)) {
+    return sanitizeValue(value, { stripAccessToken: false, maskPhones: true });
+  }
+  return value;
+}
+
+function isCustomerContactContract(contract: CommandContract): boolean {
+  return contract.command.startsWith("customers ") || contract.command === "analytics churn-risk" || contract.command === "analytics waros";
+}
+
+function isAccessTokenKey(key: string): boolean {
+  return key.toLowerCase().replace(/[_-]/g, "") === "accesstoken";
+}
+
+function isPhoneKey(key: string): boolean {
+  return ["phone", "phone_number", "phonenumber", "mobile", "whatsapp"].includes(key.toLowerCase());
+}
+
+function maskPhone(value: unknown): unknown {
+  if (typeof value === "number") value = String(value);
+  if (typeof value !== "string") return value;
+  if (value.trim() === "") return value;
+  return value.length <= 4 ? "****" : `***${value.slice(-4)}`;
+}
+
+function sanitizeValue(value: unknown, rules: { stripAccessToken: boolean; maskPhones: boolean }): unknown {
+  if (Array.isArray(value)) return value.map((item) => sanitizeValue(item, rules));
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (rules.stripAccessToken && isAccessTokenKey(key)) continue;
+    if (rules.maskPhones && isPhoneKey(key) && (typeof child === "string" || typeof child === "number")) {
+      out[key] = maskPhone(child);
+    } else {
+      out[key] = sanitizeValue(child, rules);
+    }
+  }
+  return out;
 }
 
 export function toAgentError(command: string, message: string, kind: string) {
