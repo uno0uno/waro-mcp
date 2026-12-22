@@ -290,6 +290,57 @@
     "operationId": "v1_get_product_detail_v1_product__product_id__get",
     "summary": "V1 Get Product Detail"
    }
+  },
+  "/v1/agent/metrics/overview": {
+   "post": {
+    "tags": [
+     "Agent API"
+    ],
+    "summary": "Composite KPI overview for agents",
+    "description": "Retorna una vista compuesta de KPIs del negocio para agentes/MCP.\n\nIncluye ventas del periodo (totalSales, totalOrders, avgTicket y conteos\ncompleted/cancelled/pending), margen bruto / food cost %, clientes nuevos\nvs recurrentes (excluyendo perfiles no identificados como \"Genérico\" o\nteléfono 0000000000), valor de inventario + stock bajo/negativo, resumen\nde alertas (critical/warning/info) y un bloque `quality` que marca stock\nnegativo y alertas de calidad de datos.\n\nSi no se envían fechas se usa el periodo por defecto (1 de enero del año\nactual hasta hoy en la zona horaria indicada). Si se envían `compareFrom`\ny `compareTo`, `data.deltas` incluye la variación (delta absoluto, % y\ntipo de cambio) contra ese periodo de comparación.\n\n**Autenticación requerida:**\n- Header `Authorization: Bearer waro_sk_xxx`\n- O header `X-API-Key: waro_sk_xxx`\n\n**Scope requerido:** `read` o `write` (lectura global; el endpoint compone\nventas, analytics, inventario y clientes).",
+    "operationId": "get_metrics_overview_v1_agent_metrics_overview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/AgentMetricsOverviewRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Stable envelope {success, data, meta} with KPI blocks and quality flags",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Get Metrics Overview V1 Agent Metrics Overview Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  }
 }

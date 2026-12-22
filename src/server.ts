@@ -64,7 +64,7 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   }
 
   server.registerTool("waro_ping", { description: "Health check — returns ok.", inputSchema: z.object({}) }, async () => ({
-    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 34 tools available" }) }],
+    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 35 tools available" }) }],
   }));
 
   const salesList = requireContract("sales list");
@@ -298,6 +298,18 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
       return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path }, null, 2) }] };
     }
     return callWithAgent(productDetail, {}, a.fields, { path });
+  });
+
+  const metricsOverview = requireContract("agent metrics overview");
+  server.registerTool("metrics_overview", { description: metricsOverview.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (requires compare_to)"), compare_to: z.string().optional(), timezone: z.string().default("America/Bogota"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
+    if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
+    if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_to) validateDate("compare-to", a.compare_to);
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(metricsOverview, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
+    }
+    return callWithAgent(metricsOverview, { dateFrom: a.date_from, dateTo: a.date_to, compareFrom: a.compare_from, compareTo: a.compare_to, timezone: a.timezone }, a.fields);
   });
 
   server.registerTool("waro_schema", { description: "Introspect Waro API contracts — list all tools/contracts or detail one.", inputSchema: z.object({ command: z.string().optional().describe("e.g. sales list") }) }, async (a) => {

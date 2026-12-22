@@ -45,11 +45,12 @@ function parseResult(result) {
   return JSON.parse(text);
 }
 
-test("tool list exposes 34 tools, batch 2 tools and no dead 'all' param", async () => {
+test("tool list exposes 35 tools, batch 2 tools and no dead 'all' param", async () => {
   await withServer(async ({ client }) => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 34);
+    assert.equal(tools.length, 35);
     const names = tools.map((t) => t.name);
+    assert.ok(names.includes("metrics_overview"));
     assert.equal(names.includes("waros_customer"), false);
     assert.ok(names.includes("waros_customer_summary"));
     assert.ok(names.includes("waros_customer_history"));
@@ -214,6 +215,24 @@ test("new params are forwarded with exact API body keys", async () => {
         searchField: "name",
         isActive: true,
         paymentTerms: "contado",
+      },
+    },
+    {
+      tool: "metrics_overview",
+      args: {
+        date_from: "2026-12-01",
+        date_to: "2026-12-07",
+        compare_from: "2026-11-24",
+        compare_to: "2026-11-30",
+        timezone: "America/Bogota",
+      },
+      path: "/v1/agent/metrics/overview",
+      body: {
+        dateFrom: "2026-12-01",
+        dateTo: "2026-12-07",
+        compareFrom: "2026-11-24",
+        compareTo: "2026-11-30",
+        timezone: "America/Bogota",
       },
     },
   ];
