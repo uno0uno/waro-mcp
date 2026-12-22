@@ -1,9 +1,12 @@
 import type { CommandContract } from "./contracts.js";
 
 export function toAgentJson(contract: CommandContract, value: unknown, fields?: string) {
-  const appliedFields = fields?.split(",").map((s) => s.trim()).filter(Boolean);
-  const rows = rowsForContract(value, contract);
-  const data = dataForContract(value, contract);
+  const parsedFields = fields?.split(",").map((s) => s.trim()).filter(Boolean);
+  const appliedFields = parsedFields && parsedFields.length ? parsedFields : undefined;
+  const rawRows = rowsForContract(value, contract);
+  const rows = appliedFields ? rawRows.map((row) => pickFields(row, appliedFields)) : rawRows;
+  const rawData = dataForContract(value, contract);
+  const data = appliedFields ? filterData(rawData, contract.shape, appliedFields) : rawData;
   const pagination = paginationForContract(value, contract);
   return {
     schema_version: "waro.agent.v1",
@@ -33,22 +36,59 @@ export function errorKind(message: string): string {
   return "unknown";
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function pickFields(value: unknown, fields: string[]): unknown {
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const key of fields) {
+    if (Object.prototype.hasOwnProperty.call(value, key)) out[key] = value[key];
+  }
+  return out;
+}
+
+function filterData(data: unknown, shape: CommandContract["shape"], fields: string[]): unknown {
+  if (data === null || data === undefined) return data;
+  if (shape === "data_object" || shape === "top_level_object") return pickFields(data, fields);
+  if (shape === "nested_rows") return filterNested(data, fields);
+  return data;
+}
+
+// Keeps container keys (e.g. data.menu_items) while trimming field objects inside them.
+function filterNested(value: unknown, fields: string[]): unknown {
+  if (Array.isArray(value)) return value.map((item) => pickFields(item, fields));
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (fields.includes(key)) out[key] = child;
+    else if (Array.isArray(child)) out[key] = child.map((item) => pickFields(item, fields));
+    else if (isRecord(child)) out[key] = filterNested(child, fields);
+  }
+  return out;
+}
+
 function rowsForContract(value: unknown, contract: CommandContract): unknown[] {
   const v = value as Record<string, unknown>;
   switch (contract.shape) {
-    case "data_rows": return (v["data"] as unknown[]) ?? [];
+    case "data_rows": return Array.isArray(v["data"]) ? (v["data"] as unknown[]) : [];
     case "data_object": { const d = v["data"] as Record<string, unknown>; return d ? [d] : []; }
     case "nested_rows": {
       let cur: unknown = v;
       for (const part of contract.rowPath.split(".")) cur = (cur as Record<string, unknown>)?.[part];
-      return (cur as unknown[]) ?? [];
+      return Array.isArray(cur) ? (cur as unknown[]) : [];
     }
-    case "top_level_rows": return (v[contract.rowPath] as unknown[]) ?? [];
+    case "top_level_rows": return Array.isArray(v[contract.rowPath]) ? (v[contract.rowPath] as unknown[]) : [];
     case "top_level_object": return [v];
     case "balances_map": {
       const b = v["balances"] as Record<string, unknown>;
       if (!b) return [];
       return Object.entries(b).map(([k, val]) => ({ profile_id: k, balance: val }));
+    }
+    case "query_rows": {
+      const d = v["data"] as Record<string, unknown> | undefined;
+      return Array.isArray(d?.["rows"]) ? (d["rows"] as unknown[]) : [];
     }
     default: return [];
   }
@@ -61,6 +101,11 @@ function dataForContract(value: unknown, contract: CommandContract): unknown {
     case "data_object": case "nested_rows": return v["data"] ?? null;
     case "top_level_rows": { const out: Record<string, unknown> = {}; for (const k of contract.topLevelKeys) if (k !== contract.rowPath && k in v) out[k] = v[k]; return out; }
     case "top_level_object": case "balances_map": return v;
+    case "query_rows": {
+      const d = v["data"] as Record<string, unknown> | undefined;
+      if (!d) return null;
+      return { columns: d["columns"], meta: d["meta"] };
+    }
     default: return null;
   }
 }
