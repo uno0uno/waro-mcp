@@ -81,9 +81,9 @@ Legacy (MCP_AUTH_TOKEN solo si el servidor lo exige, no es el waro_sk):
 
 Default `WARO_API_URL` is `https://api.warocol.com` — override via `WARO_API_URL` env or profile `api_url` in `~/.waro/config.toml`. Supports `WARO_PROFILE` (same as `waro-cli/src/config.rs:28`).
 
-## Tools (26)
+## Tools (27)
 
-`waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `analytics_menu|food_cost|alerts|data_quality|cohort|waros|rfm|churn_risk`, `financial_products`, `waros_estimate|balances|customer`, `queries_schema|run`
+`waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `analytics_menu|food_cost|alerts|data_quality|cohort|waros|rfm|churn_risk`, `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`
 
 All tools return `waro.agent.v1` envelope; errors set `isError:true`.
 

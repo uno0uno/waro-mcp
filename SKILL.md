@@ -27,9 +27,9 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 - Timezone default `America/Bogota`
 - Never log `WARO_API_KEY` (client uses Bearer, never echoed)
 
-## Tools (26)
+## Tools (27)
 
-- `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `analytics_*` (7), `financial_products`, `waros_estimate|balances|customer`, `queries_schema|run`
+- `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `analytics_*` (8), `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`
 
 ## Examples (via MCP)
 
