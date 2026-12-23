@@ -380,37 +380,40 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   });
 
   const menuProducts = requireContract("menu products");
-  server.registerTool("menu_products", { description: menuProducts.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional().describe("Search by name or description"), category_id: z.string().optional().describe("Category UUID"), is_available: z.boolean().optional(), is_resale: z.boolean().optional(), is_combo: z.boolean().optional(), station_id: z.string().optional().describe("Kitchen station UUID"), is_available_online: z.boolean().optional(), is_available_table_qr: z.boolean().optional(), has_recipe: z.boolean().optional(), include_all_types: z.boolean().optional().describe("Include menu and resale products"), sort: z.enum(["created_at_desc","created_at_asc","name_asc","name_desc","price_asc","price_desc","margin_asc","margin_desc"]).optional().describe("Sort order"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+  server.registerTool("menu_products", { description: menuProducts.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional().describe("Search by name or description"), category_id: z.string().optional().describe("Category UUID"), is_available: z.boolean().optional(), is_resale: z.boolean().optional(), is_combo: z.boolean().optional(), station_id: z.string().optional().describe("Kitchen station UUID"), is_available_online: z.boolean().optional(), is_available_table_qr: z.boolean().optional(), has_recipe: z.boolean().optional(), include_all_types: z.boolean().optional().describe("Include menu and resale products"), sort: z.enum(["created_at_desc","created_at_asc","name_asc","name_desc","price_asc","price_desc","margin_asc","margin_desc"]).optional().describe("Sort order"), offset: z.number().int().min(0).optional().describe("Deprecated: use page/limit"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.offset !== undefined) return errorResult(menuProducts, "offset is deprecated; use page/limit", "validation");
     if (a.category_id !== undefined) { const idError = validateUuidArg(menuProducts, "category-id", a.category_id); if (idError) return idError; }
     if (a.station_id !== undefined) { const idError = validateUuidArg(menuProducts, "station-id", a.station_id); if (idError) return idError; }
     const query = queryParams({ page: a.page, limit: a.limit, search: a.search, category_id: a.category_id, is_available: a.is_available, is_resale: a.is_resale, is_combo: a.is_combo, station_id: a.station_id, is_available_online: a.is_available_online, is_available_table_qr: a.is_available_table_qr, has_recipe: a.has_recipe, include_all_types: a.include_all_types, sort: a.sort });
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(menuProducts, a.fields);
       if (fieldsError) return fieldsError;
-      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuProducts.path, query) }, null, 2) }] };
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(menuProducts.path, query) }, null, 2) }] };
     }
     return callWithAgent(menuProducts, {}, a.fields, { query });
   });
 
   const menuRecipes = requireContract("menu recipes");
-  server.registerTool("menu_recipes", { description: menuRecipes.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional(), is_active: z.boolean().optional(), include_ingredients: z.boolean().optional().describe("Include template ingredients"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+  server.registerTool("menu_recipes", { description: menuRecipes.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional(), is_active: z.boolean().optional(), include_ingredients: z.boolean().optional().describe("Include template ingredients"), offset: z.number().int().min(0).optional().describe("Deprecated: use page/limit"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.offset !== undefined) return errorResult(menuRecipes, "offset is deprecated; use page/limit", "validation");
     const query = queryParams({ page: a.page, limit: a.limit, search: a.search, is_active: a.is_active, include_ingredients: a.include_ingredients });
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(menuRecipes, a.fields);
       if (fieldsError) return fieldsError;
-      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuRecipes.path, query) }, null, 2) }] };
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(menuRecipes.path, query) }, null, 2) }] };
     }
     return callWithAgent(menuRecipes, {}, a.fields, { query });
   });
 
   const menuModifiers = requireContract("menu modifiers");
-  server.registerTool("menu_modifiers", { description: menuModifiers.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional(), product_id: z.string().optional().describe("Filter by associated product UUID"), is_required: z.boolean().optional(), estado: z.enum(["activo","archivado","todos"]).optional().describe("Filter by estado: activo/archivado/todos"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+  server.registerTool("menu_modifiers", { description: menuModifiers.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional(), product_id: z.string().optional().describe("Filter by associated product UUID"), is_required: z.boolean().optional(), estado: z.enum(["activo","archivado","todos"]).optional().describe("Filter by estado: activo/archivado/todos"), offset: z.number().int().min(0).optional().describe("Deprecated: use page/limit"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.offset !== undefined) return errorResult(menuModifiers, "offset is deprecated; use page/limit", "validation");
     if (a.product_id !== undefined) { const idError = validateUuidArg(menuModifiers, "product-id", a.product_id); if (idError) return idError; }
     const query = queryParams({ page: a.page, limit: a.limit, search: a.search, product_id: a.product_id, is_required: a.is_required, estado: a.estado });
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(menuModifiers, a.fields);
       if (fieldsError) return fieldsError;
-      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuModifiers.path, query) }, null, 2) }] };
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(menuModifiers.path, query) }, null, 2) }] };
     }
     return callWithAgent(menuModifiers, {}, a.fields, { query });
   });

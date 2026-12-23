@@ -7,6 +7,12 @@ import { createWaroServer } from "../build/server.js";
 
 const PROFILE_ID = "123e4567-e89b-12d3-a456-426614174000";
 
+const AGENT_MENU_LIST_PATHS = new Set([
+  "/v1/agent/menu/products",
+  "/v1/agent/menu/modifier-groups",
+  "/v1/agent/menu/recipe-bases",
+]);
+
 async function withServer(callback) {
   const requests = [];
   const api = http.createServer((req, res) => {
@@ -15,13 +21,30 @@ async function withServer(callback) {
     req.on("end", () => {
       const raw = Buffer.concat(chunks).toString("utf-8");
       requests.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined });
+      const url = new URL(req.url, "http://localhost");
+      let body;
+      if (req.method === "GET" && AGENT_MENU_LIST_PATHS.has(url.pathname)) {
+        body = {
+          success: true,
+          data: [{ id: "m1", name: "Producto", price: 12000, is_available: true }],
+          meta: {
+            tenantId: "tenant-1",
+            tokenId: "token-1",
+            total: 50,
+            page: Number(url.searchParams.get("page") ?? 1),
+            limit: Number(url.searchParams.get("limit") ?? 50),
+          },
+        };
+      } else {
+        body = {
+          success: true,
+          data: [{ id: "o1", status: "completed", totalAmount: 100, customer: "Ana", secret: "leak" }],
+          pagination: { limit: 1, offset: 0, total: 1, hasMore: false },
+          meta: {},
+        };
+      }
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({
-        success: true,
-        data: [{ id: "o1", status: "completed", totalAmount: 100, customer: "Ana", secret: "leak" }],
-        pagination: { limit: 1, offset: 0, total: 1, hasMore: false },
-        meta: {},
-      }));
+      res.end(JSON.stringify(body));
     });
   });
   await new Promise((resolve) => api.listen(0, "127.0.0.1", resolve));
@@ -353,6 +376,26 @@ test("menu list filters are forwarded with exact API query keys", async () => {
       assert.equal(env.method, "GET");
       assert.equal(env.path, c.path);
       assert.equal(env.scope, "menu:read");
+      assert.deepEqual(env.rows, [{ id: "m1", name: "Producto", price: 12000, is_available: true }]);
+      const page = Number(c.query.page);
+      const limit = Number(c.query.limit);
+      assert.deepEqual(env.pagination, { limit, page, total: 50, hasMore: page * limit < 50 });
+      assert.equal(env.rows.length, 1);
+      assert.equal(env.data, null);
+
+      requests.length = 0;
+      const dry = await client.callTool({ name: c.tool, arguments: { ...c.args, dry_run: true } });
+      assert.notEqual(dry.isError, true, `${c.tool} dry_run failed: ${JSON.stringify(dry)}`);
+      const dryOut = parseResult(dry);
+      assert.equal(dryOut.dry_run, true);
+      assert.equal(dryOut.method, "GET");
+      const dryUrl = new URL(dryOut.path, "http://localhost");
+      assert.equal(dryUrl.pathname, c.path);
+      assert.equal(dryUrl.searchParams.size, Object.keys(c.query).length);
+      for (const [key, value] of Object.entries(c.query)) {
+        assert.equal(dryUrl.searchParams.get(key), value, `${c.tool} dry_run query.${key}`);
+      }
+      assert.equal(requests.length, 0, `${c.tool} dry_run should make no request`);
     }
   });
 });
@@ -449,6 +492,28 @@ test("menu_product_create without category_id returns clear required message", a
   });
 });
 
+test("menu list tools reject deprecated offset with validation error before API call", async () => {
+  await withServer(async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    for (const tool of ["menu_products", "menu_modifiers", "menu_recipes"]) {
+      const def = tools.find((t) => t.name === tool);
+      assert.ok(def, `missing tool ${tool}`);
+      assert.ok("offset" in def.inputSchema.properties, `${tool} should accept offset in schema to report deprecation`);
+      for (const args of [{ offset: 25 }, { offset: 0, dry_run: true }]) {
+        const res = await client.callTool({ name: tool, arguments: args });
+        assert.equal(res.isError, true, `${tool} should reject ${JSON.stringify(args)}`);
+        const env = parseResult(res);
+        assert.equal(env.schema_version, "waro.agent.v1");
+        assert.equal(env.ok, false);
+        assert.equal(env.command, tool.replace(/_/g, " "));
+        assert.equal(env.error.kind, "validation");
+        assert.equal(env.error.message, "offset is deprecated; use page/limit");
+      }
+    }
+    assert.equal(requests.length, 0);
+  });
+});
+
 test("menu list tools validate fields on dry_run and skip network", async () => {
   await withServer(async ({ client, requests }) => {
     const bad = await client.callTool({ name: "menu_products", arguments: { fields: "id,bogus", dry_run: true } });
@@ -460,6 +525,7 @@ test("menu list tools validate fields on dry_run and skip network", async () => 
     assert.notEqual(ok.isError, true, `menu_modifiers dry_run failed: ${JSON.stringify(ok)}`);
     const out = parseResult(ok);
     assert.equal(out.dry_run, true);
+    assert.equal(out.method, "GET");
     assert.equal(out.path, "/v1/agent/menu/modifier-groups?page=1&limit=50&search=salsa");
     assert.equal(requests.length, 0);
   });

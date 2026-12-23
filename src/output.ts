@@ -168,5 +168,16 @@ function paginationForContract(value: unknown, contract: CommandContract): unkno
   if (v["pagination"]) return v["pagination"];
   const p: Record<string, unknown> = {};
   for (const k of ["limit","offset","total","total_count","hasMore"]) if (k in v) p[k] = v[k];
-  return Object.keys(p).length ? p : null;
+  if (Object.keys(p).length) return p;
+  // Agent endpoints return pagination only inside meta: {tenantId, tokenId, total, page, limit}.
+  const meta = v["meta"];
+  if (isRecord(meta) && "total" in meta && "page" in meta && "limit" in meta) {
+    const total = Number(meta["total"]);
+    const page = Number(meta["page"]);
+    const limit = Number(meta["limit"]);
+    if ([total, page, limit].every(Number.isFinite)) {
+      return { limit, page, total, hasMore: page * limit < total };
+    }
+  }
+  return null;
 }

@@ -266,4 +266,15 @@ test("agent menu read contracts cover list filters and get/stats tools", () => {
   assert.ok(contractFor("menu modifier group get").fields.includes("products"));
   assert.ok(contractFor("menu modifier group stats").fields.includes("products_with_modifiers"));
   assert.ok(contractFor("menu recipe base get").fields.includes("unidad_rendimiento"));
+
+  // Agent menu list responses do not define archived/message/deleted.
+  for (const key of ["archived", "message"]) {
+    assert.equal(contractFor("menu products").fields.includes(key), false, `menu products should not allow ${key}`);
+  }
+  for (const key of ["deleted", "message"]) {
+    assert.equal(contractFor("menu recipes").fields.includes(key), false, `menu recipes should not allow ${key}`);
+  }
+  for (const key of ["archived", "deleted", "message"]) {
+    assert.equal(contractFor("menu modifiers").fields.includes(key), false, `menu modifiers should not allow ${key}`);
+  }
 });

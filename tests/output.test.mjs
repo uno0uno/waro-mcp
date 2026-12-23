@@ -30,6 +30,32 @@ test("data_rows: fields filters rows and applied_fields reflects it", () => {
   assert.equal(env.data, null);
 });
 
+test("data_rows: agent envelope pagination falls back to meta {total, page, limit}", () => {
+  const value = {
+    success: true,
+    data: [{ id: "p1", name: "Pizza", price: 12000, is_available: true }],
+    meta: { tenantId: "tenant-1", tokenId: "token-1", total: 120, page: 2, limit: 50 },
+  };
+  const env = toAgentJson(contract("menu products"), value);
+  assert.deepEqual(env.rows, [{ id: "p1", name: "Pizza", price: 12000, is_available: true }]);
+  assert.equal(env.data, null);
+  assert.deepEqual(env.pagination, { limit: 50, page: 2, total: 120, hasMore: true });
+
+  const lastPage = toAgentJson(contract("menu products"), {
+    ...value,
+    meta: { ...value.meta, total: 100 },
+  });
+  assert.deepEqual(lastPage.pagination, { limit: 50, page: 2, total: 100, hasMore: false });
+
+  const firstPage = toAgentJson(contract("menu recipes"), {
+    success: true,
+    data: [{ id: "r1", name: "Masa" }],
+    meta: { tenantId: "tenant-1", tokenId: "token-1", total: 3, page: 1, limit: 50 },
+  });
+  assert.deepEqual(firstPage.rows, [{ id: "r1", name: "Masa" }]);
+  assert.deepEqual(firstPage.pagination, { limit: 50, page: 1, total: 3, hasMore: false });
+});
+
 test("data_object: fields trims both rows and data", () => {
   const value = {
     success: true,
