@@ -81,11 +81,15 @@ Legacy (MCP_AUTH_TOKEN solo si el servidor lo exige, no es el waro_sk):
 
 Default `WARO_API_URL` is `https://api.warocol.com` — override via `WARO_API_URL` env or profile `api_url` in `~/.waro/config.toml`. Supports `WARO_PROFILE` (same as `waro-cli/src/config.rs:28`).
 
-## Tools (35)
+## Tools (50)
 
-`waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_menu|food_cost|alerts|data_quality|cohort|waros|rfm|churn_risk`, `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`
+Base: `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_menu|food_cost|alerts|data_quality|cohort|waros|rfm|churn_risk`, `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`.
+
+Agent menu CRUD (`menu:read` / `menu:write` scope): `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`.
 
 All tools return `waro.agent.v1` envelope; errors set `isError:true`. `suppliers_list` strips `access_token` and masks phones. Customer tools keep their existing output by default; pass `include_contact:false` to mask customer phones.
+
+Menu CRUD writes require a `menu:write` key (a read-only token gets a readable 403 `Insufficient scope` envelope; 409 dependents, 429 plan quota and 422 validation are also mapped readably). Deletes require `reason` + `confirm:true` (validated before any API call; `waro.agent.v1` validation error otherwise). Create/update accept `dry_run:true` to return `{dry_run:true, method, path, body}` without calling the API. Tool annotations set `readOnlyHint:false` on every write and `destructiveHint:true` on deletes; deletes only send `{reason}` to the API (`confirm` is an MCP safety gate).
 
 ## Publish
 
@@ -98,3 +102,4 @@ npm publish --access public
 - Batch 1: scaffold + stdio
 - Batch 2: tools/list contracts
 - Batch 3: tools/call + auth + agent-json (this)
+- Batch 4: agent menu CRUD (read extras + writes with dry_run / confirm gates)

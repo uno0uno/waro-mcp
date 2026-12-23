@@ -29,6 +29,214 @@ function withQuery(path: string, query?: Record<string, string | undefined>): st
   return `${path}${path.includes("?") ? "&" : "?"}${qs}`;
 }
 
+const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, destructiveHint: false };
+const WRITE_ANNOTATIONS = { readOnlyHint: false, destructiveHint: false };
+const DESTRUCTIVE_ANNOTATIONS = { readOnlyHint: false, destructiveHint: true };
+
+const productIngredientSchema = z.object({
+  ingredient_id: z.string(),
+  quantity: z.number(),
+  unit: z.string(),
+});
+
+const productRecipeBaseSchema = z.object({
+  recipe_base_id: z.string(),
+  quantity: z.number().optional(),
+});
+
+const modifierSchema = z.object({
+  name: z.string(),
+  price: z.number().optional(),
+  max_limit: z.number().int().min(1).optional(),
+  included_quantity: z.number().int().min(0).optional(),
+  is_default: z.boolean().optional(),
+  is_available: z.boolean().optional(),
+  sort_order: z.number().int().min(0).optional(),
+  option_type: z.enum(["INGREDIENT", "RECIPE", "PRODUCT", "NONE"]).optional(),
+  ingredient_id: z.string().optional(),
+  ingredient_quantity: z.number().optional(),
+  ingredient_unit: z.string().optional(),
+  recipe_base_type_id: z.string().optional(),
+  recipe_base_quantity: z.number().optional(),
+  recipe_lines: z.array(z.object({ ingredient_id: z.string(), quantity: z.number(), unit: z.string() })).optional(),
+  linked_product_id: z.string().optional(),
+  linked_product_quantity: z.number().optional(),
+});
+
+const recipeBaseIngredientSchema = z.object({
+  ingredient_id: z.string(),
+  base_quantity: z.number(),
+  unit: z.string(),
+  is_required: z.boolean().optional(),
+  notes: z.string().optional(),
+});
+
+const PRODUCT_UPDATE_KEYS = [
+  "name","description","price","es_cortesia","category_id","product_base_type_id","recipe_base_ids","recipe_bases","ingredients",
+  "preparation_time","controla_stock","is_available","is_available_online","is_available_table_qr","is_combo","is_resale","open_priced",
+  "allow_modifiers","tax_category","tax_resolution","tax_line_key","station_id","kitchen_name","image_url","costo_percibido",
+];
+
+const PRODUCT_WRITE_KEYS = [
+  ...PRODUCT_UPDATE_KEYS,
+  "auto_resale_ingredient","resale_unit_weight_gr","resale_unit_weight_unit","resale_ingredient_type","resale_ingredient_category",
+  "auto_simple_ingredient","simple_unit","simple_unit_weight_gr","simple_unit_weight_unit","simple_ingredient_type",
+  "simple_ingredient_category","simple_purchase_units",
+];
+
+const productBaseInputShape = {
+  name: z.string().optional().describe("Product name (required on create)"),
+  description: z.string().nullable().optional(),
+  price: z.number().min(0).optional().describe("Sale price (required on create; 0 only with es_cortesia=true)"),
+  es_cortesia: z.boolean().optional(),
+  category_id: z.string().optional().describe("Category UUID (required on create)"),
+  product_base_type_id: z.string().optional(),
+  recipe_base_ids: z.array(z.string()).optional().describe("Deprecated: recipe base IDs (quantity=1 each)"),
+  recipe_bases: z.array(productRecipeBaseSchema).optional().describe("Recipe bases with per-product multiplier"),
+  ingredients: z.array(productIngredientSchema).optional().describe("Recipe ingredients; empty list = no inventory tracking"),
+  preparation_time: z.number().int().min(0).optional(),
+  controla_stock: z.boolean().optional().describe("Deprecated: ignored, always true"),
+  is_available: z.boolean().optional(),
+  is_available_online: z.boolean().optional(),
+  is_available_table_qr: z.boolean().optional(),
+  is_combo: z.boolean().optional(),
+  is_resale: z.boolean().optional(),
+  open_priced: z.boolean().optional(),
+  allow_modifiers: z.boolean().optional(),
+  tax_category: z.enum(["standard", "liquor", "exempt"]).optional(),
+  tax_resolution: z.enum(["inherit", "exempt", "line"]).optional(),
+  tax_line_key: z.string().nullable().optional(),
+  station_id: z.string().optional(),
+  kitchen_name: z.string().nullable().optional(),
+  image_url: z.string().nullable().optional(),
+  costo_percibido: z.number().min(0).nullable().optional(),
+};
+
+const productCreateOnlyShape = {
+  auto_resale_ingredient: z.boolean().optional(),
+  resale_unit_weight_gr: z.number().optional(),
+  resale_unit_weight_unit: z.enum(["gr", "ml"]).optional(),
+  resale_ingredient_type: z.enum(["food", "supply"]).optional(),
+  resale_ingredient_category: z.string().nullable().optional(),
+  auto_simple_ingredient: z.boolean().optional(),
+  simple_unit: z.string().optional(),
+  simple_unit_weight_gr: z.number().optional(),
+  simple_unit_weight_unit: z.enum(["gr", "ml"]).optional(),
+  simple_ingredient_type: z.enum(["food", "supply", "service"]).optional(),
+  simple_ingredient_category: z.string().nullable().optional(),
+  simple_purchase_units: z.array(z.record(z.any())).optional(),
+};
+
+function pickDefined(args: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (args[key] !== undefined) body[key] = args[key];
+  }
+  return body;
+}
+
+function errorResult(contract: CommandContract, message: string, kind: string) {
+  const err = toAgentError(contract.command, message, kind);
+  return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
+}
+
+function dryRunResult(method: string, path: string, body: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method, path, body }, null, 2) }] };
+}
+
+function validationFailure(contract: CommandContract, fn: () => void) {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return errorResult(contract, e instanceof Error ? e.message : String(e), "validation");
+  }
+}
+
+function requireNonEmpty(contract: CommandContract, field: string, value: unknown) {
+  if (typeof value !== "string" || value.trim() === "") {
+    return errorResult(contract, `${field} is required and must be a non-empty string`, "validation");
+  }
+  return null;
+}
+
+function validateUuidArg(contract: CommandContract, name: string, value: unknown) {
+  if (typeof value !== "string") return errorResult(contract, `invalid value for --${name}: expected UUID format`, "validation");
+  return validationFailure(contract, () => validateUuid(name, value));
+}
+
+function validateUuidList(contract: CommandContract, name: string, values: unknown) {
+  if (!Array.isArray(values)) return null;
+  for (const value of values) {
+    const err = validateUuidArg(contract, name, value);
+    if (err) return err;
+  }
+  return null;
+}
+
+function productRefsError(contract: CommandContract, a: Record<string, unknown>) {
+  for (const [name, value] of [["product-base-type-id", a.product_base_type_id], ["station-id", a.station_id]] as Array<[string, unknown]>) {
+    if (value === undefined || value === null) continue;
+    const err = validateUuidArg(contract, name, value);
+    if (err) return err;
+  }
+  const recipeBasesError = validateUuidList(contract, "recipe-base-id", a.recipe_base_ids);
+  if (recipeBasesError) return recipeBasesError;
+  if (Array.isArray(a.recipe_bases)) {
+    for (const rb of a.recipe_bases) {
+      const err = validateUuidArg(contract, "recipe-base-id", (rb as Record<string, unknown>)?.recipe_base_id);
+      if (err) return err;
+    }
+  }
+  if (Array.isArray(a.ingredients)) {
+    for (const ing of a.ingredients) {
+      const err = validateUuidArg(contract, "ingredient-id", (ing as Record<string, unknown>)?.ingredient_id);
+      if (err) return err;
+    }
+  }
+  return null;
+}
+
+function modifierRefsError(contract: CommandContract, modifiers: unknown) {
+  if (!Array.isArray(modifiers)) return null;
+  for (const m of modifiers) {
+    const mod = (m ?? {}) as Record<string, unknown>;
+    for (const [name, value] of [["ingredient-id", mod.ingredient_id], ["recipe-base-type-id", mod.recipe_base_type_id], ["linked-product-id", mod.linked_product_id]] as Array<[string, unknown]>) {
+      if (value === undefined || value === null) continue;
+      const err = validateUuidArg(contract, name, value);
+      if (err) return err;
+    }
+    if (Array.isArray(mod.recipe_lines)) {
+      for (const line of mod.recipe_lines) {
+        const err = validateUuidArg(contract, "ingredient-id", (line as Record<string, unknown>)?.ingredient_id);
+        if (err) return err;
+      }
+    }
+  }
+  return null;
+}
+
+function recipeBaseIngredientsError(contract: CommandContract, ingredients: unknown) {
+  if (!Array.isArray(ingredients)) return null;
+  for (const ing of ingredients) {
+    const row = (ing ?? {}) as Record<string, unknown>;
+    if (row.ingredient_id === undefined || row.ingredient_id === null) continue;
+    const err = validateUuidArg(contract, "ingredient-id", row.ingredient_id);
+    if (err) return err;
+  }
+  return null;
+}
+
+function deleteGate(contract: CommandContract, a: { reason?: string; confirm?: boolean }) {
+  if (typeof a.reason !== "string" || a.reason.trim() === "") {
+    return errorResult(contract, "delete requires reason (non-empty string) and confirm:true", "validation");
+  }
+  if (a.confirm !== true) {
+    return errorResult(contract, "delete requires confirm:true", "validation");
+  }
+  return null;
+}
+
 export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   const server = new McpServer({ name: "waro-mcp", version: "0.1.0" });
 
@@ -42,7 +250,13 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
       validateFields(contract.fields, fields);
       const client = getClient();
       const requestPath = withQuery(options.path ?? contract.path, options.query);
-      const data = contract.method === "GET" ? await client.get(requestPath) : await client.post(requestPath, body as Record<string, unknown>);
+      const data = contract.method === "GET"
+        ? await client.get(requestPath)
+        : contract.method === "PUT"
+          ? await client.put(requestPath, body as Record<string, unknown>)
+          : contract.method === "DELETE"
+            ? await client.delete(requestPath, body as Record<string, unknown>)
+            : await client.post(requestPath, body as Record<string, unknown>);
       const envelope = toAgentJson(contract, data, fields, { includeContact: options.includeContact });
       return { content: [{ type: "text" as const, text: JSON.stringify(envelope, null, 2) }] };
     } catch (e) {
@@ -73,7 +287,7 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   }
 
   server.registerTool("waro_ping", { description: "Health check — returns ok.", inputSchema: z.object({}) }, async () => ({
-    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 35 tools available" }) }],
+    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 50 tools available" }) }],
   }));
 
   const salesList = requireContract("sales list");
@@ -333,6 +547,220 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
       return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, body: a }, null, 2) }] };
     }
     return callWithAgent(metricsOverview, { dateFrom: a.date_from, dateTo: a.date_to, compareFrom: a.compare_from, compareTo: a.compare_to, timezone: a.timezone }, a.fields);
+  });
+
+  const menuCategoriesList = requireContract("menu categories list");
+  server.registerTool("menu_categories_list", { description: menuCategoriesList.description, inputSchema: z.object({ search: z.string().optional().describe("Filter by name (case-insensitive partial match)"), limit: z.number().int().min(1).max(500).default(250), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const query = { search: a.search, limit: String(a.limit) };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuCategoriesList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuCategoriesList.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuCategoriesList, {}, a.fields, { query });
+  });
+
+  const menuCheckName = requireContract("menu check name");
+  server.registerTool("menu_check_name", { description: menuCheckName.description, inputSchema: z.object({ entity: z.enum(["recipe-bases", "modifier-groups", "products", "categories"]).describe("Menu entity type"), name: z.string().describe("Name to check"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const nameError = requireNonEmpty(menuCheckName, "name", a.name);
+    if (nameError) return nameError;
+    const query = { entity: a.entity, name: a.name.trim() };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuCheckName, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuCheckName.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuCheckName, {}, a.fields, { query });
+  });
+
+  const menuCategoryDeleteImpact = requireContract("menu category delete impact");
+  server.registerTool("menu_category_delete_impact", { description: menuCategoryDeleteImpact.description, inputSchema: z.object({ category_id: z.string().describe("Category UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuCategoryDeleteImpact, "category-id", a.category_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/categories/${a.category_id}/delete-impact`;
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuCategoryDeleteImpact, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path }, null, 2) }] };
+    }
+    return callWithAgent(menuCategoryDeleteImpact, {}, a.fields, { path });
+  });
+
+  const menuProductCreate = requireContract("menu product create");
+  server.registerTool("menu_product_create", { description: menuProductCreate.description, inputSchema: z.object({ ...productBaseInputShape, ...productCreateOnlyShape, fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const nameError = requireNonEmpty(menuProductCreate, "name", a.name);
+    if (nameError) return nameError;
+    if (a.price === undefined) return errorResult(menuProductCreate, "price is required on create", "validation");
+    const categoryError = validateUuidArg(menuProductCreate, "category-id", a.category_id);
+    if (categoryError) return categoryError;
+    const refsError = productRefsError(menuProductCreate, a);
+    if (refsError) return refsError;
+    const fieldsError = fieldsValidationError(menuProductCreate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, PRODUCT_WRITE_KEYS);
+    if (a.dry_run) return dryRunResult(menuProductCreate.method, menuProductCreate.path, body);
+    return callWithAgent(menuProductCreate, body, a.fields);
+  });
+
+  const menuProductUpdate = requireContract("menu product update");
+  server.registerTool("menu_product_update", { description: menuProductUpdate.description, inputSchema: z.object({ product_id: z.string().describe("Product UUID"), ...productBaseInputShape, fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuProductUpdate, "product-id", a.product_id);
+    if (idError) return idError;
+    if (a.name !== undefined) { const nameError = requireNonEmpty(menuProductUpdate, "name", a.name); if (nameError) return nameError; }
+    const refsError = productRefsError(menuProductUpdate, a);
+    if (refsError) return refsError;
+    const fieldsError = fieldsValidationError(menuProductUpdate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, PRODUCT_UPDATE_KEYS);
+    const path = `/v1/agent/menu/products/${a.product_id}`;
+    if (a.dry_run) return dryRunResult(menuProductUpdate.method, path, body);
+    return callWithAgent(menuProductUpdate, body, a.fields, { path });
+  });
+
+  const menuProductDelete = requireContract("menu product delete");
+  server.registerTool("menu_product_delete", { description: menuProductDelete.description, inputSchema: z.object({ product_id: z.string().describe("Product UUID"), reason: z.string().optional().describe("Required deletion reason"), confirm: z.boolean().optional().describe("Must be true to confirm deletion"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: DESTRUCTIVE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuProductDelete, "product-id", a.product_id);
+    if (idError) return idError;
+    const gateError = deleteGate(menuProductDelete, a);
+    if (gateError) return gateError;
+    const fieldsError = fieldsValidationError(menuProductDelete, a.fields);
+    if (fieldsError) return fieldsError;
+    const path = `/v1/agent/menu/products/${a.product_id}`;
+    const body = { reason: (a.reason ?? "").trim() };
+    if (a.dry_run) return dryRunResult(menuProductDelete.method, path, body);
+    return callWithAgent(menuProductDelete, body, a.fields, { path });
+  });
+
+  const menuCategoryCreate = requireContract("menu category create");
+  server.registerTool("menu_category_create", { description: menuCategoryCreate.description, inputSchema: z.object({ name: z.string().optional().describe("Category name (required)"), description: z.string().nullable().optional(), color: z.string().nullable().optional().describe("POS card color #RRGGBB or null"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const nameError = requireNonEmpty(menuCategoryCreate, "name", a.name);
+    if (nameError) return nameError;
+    const fieldsError = fieldsValidationError(menuCategoryCreate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, ["name", "description", "color"]);
+    if (a.dry_run) return dryRunResult(menuCategoryCreate.method, menuCategoryCreate.path, body);
+    return callWithAgent(menuCategoryCreate, body, a.fields);
+  });
+
+  const menuCategoryUpdate = requireContract("menu category update");
+  server.registerTool("menu_category_update", { description: menuCategoryUpdate.description, inputSchema: z.object({ category_id: z.string().describe("Category UUID"), name: z.string().optional(), description: z.string().nullable().optional(), color: z.string().nullable().optional().describe("POS card color #RRGGBB; null clears"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuCategoryUpdate, "category-id", a.category_id);
+    if (idError) return idError;
+    if (a.name !== undefined) { const nameError = requireNonEmpty(menuCategoryUpdate, "name", a.name); if (nameError) return nameError; }
+    const fieldsError = fieldsValidationError(menuCategoryUpdate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, ["name", "description", "color"]);
+    const path = `/v1/agent/menu/categories/${a.category_id}`;
+    if (a.dry_run) return dryRunResult(menuCategoryUpdate.method, path, body);
+    return callWithAgent(menuCategoryUpdate, body, a.fields, { path });
+  });
+
+  const menuCategoryDelete = requireContract("menu category delete");
+  server.registerTool("menu_category_delete", { description: menuCategoryDelete.description, inputSchema: z.object({ category_id: z.string().describe("Category UUID"), reason: z.string().optional().describe("Required deletion reason"), confirm: z.boolean().optional().describe("Must be true to confirm deletion"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: DESTRUCTIVE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuCategoryDelete, "category-id", a.category_id);
+    if (idError) return idError;
+    const gateError = deleteGate(menuCategoryDelete, a);
+    if (gateError) return gateError;
+    const fieldsError = fieldsValidationError(menuCategoryDelete, a.fields);
+    if (fieldsError) return fieldsError;
+    const path = `/v1/agent/menu/categories/${a.category_id}`;
+    const body = { reason: (a.reason ?? "").trim() };
+    if (a.dry_run) return dryRunResult(menuCategoryDelete.method, path, body);
+    return callWithAgent(menuCategoryDelete, body, a.fields, { path });
+  });
+
+  const modifierGroupFields = { name: z.string().optional().describe("Modifier group name (required on create)"), min_qty: z.number().int().min(0).optional(), max_qty: z.number().int().min(1).optional(), is_required: z.boolean().optional(), sort_order: z.number().int().min(0).optional(), product_ids: z.array(z.string()).optional().describe("Associated product UUIDs"), modifiers: z.array(modifierSchema).optional().describe("Modifier options in this group") };
+  const MODIFIER_GROUP_WRITE_KEYS = ["name", "min_qty", "max_qty", "is_required", "sort_order", "product_ids", "modifiers"];
+
+  const menuModifierGroupCreate = requireContract("menu modifier group create");
+  server.registerTool("menu_modifier_group_create", { description: menuModifierGroupCreate.description, inputSchema: z.object({ ...modifierGroupFields, fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const nameError = requireNonEmpty(menuModifierGroupCreate, "name", a.name);
+    if (nameError) return nameError;
+    const productIdsError = validateUuidList(menuModifierGroupCreate, "product-id", a.product_ids);
+    if (productIdsError) return productIdsError;
+    const modifierError = modifierRefsError(menuModifierGroupCreate, a.modifiers);
+    if (modifierError) return modifierError;
+    const fieldsError = fieldsValidationError(menuModifierGroupCreate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, MODIFIER_GROUP_WRITE_KEYS);
+    if (a.dry_run) return dryRunResult(menuModifierGroupCreate.method, menuModifierGroupCreate.path, body);
+    return callWithAgent(menuModifierGroupCreate, body, a.fields);
+  });
+
+  const menuModifierGroupUpdate = requireContract("menu modifier group update");
+  server.registerTool("menu_modifier_group_update", { description: menuModifierGroupUpdate.description, inputSchema: z.object({ group_id: z.string().describe("Modifier group UUID"), ...modifierGroupFields, fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuModifierGroupUpdate, "group-id", a.group_id);
+    if (idError) return idError;
+    if (a.name !== undefined) { const nameError = requireNonEmpty(menuModifierGroupUpdate, "name", a.name); if (nameError) return nameError; }
+    const productIdsError = validateUuidList(menuModifierGroupUpdate, "product-id", a.product_ids);
+    if (productIdsError) return productIdsError;
+    const modifierError = modifierRefsError(menuModifierGroupUpdate, a.modifiers);
+    if (modifierError) return modifierError;
+    const fieldsError = fieldsValidationError(menuModifierGroupUpdate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, MODIFIER_GROUP_WRITE_KEYS);
+    const path = `/v1/agent/menu/modifier-groups/${a.group_id}`;
+    if (a.dry_run) return dryRunResult(menuModifierGroupUpdate.method, path, body);
+    return callWithAgent(menuModifierGroupUpdate, body, a.fields, { path });
+  });
+
+  const menuModifierGroupDelete = requireContract("menu modifier group delete");
+  server.registerTool("menu_modifier_group_delete", { description: menuModifierGroupDelete.description, inputSchema: z.object({ group_id: z.string().describe("Modifier group UUID"), reason: z.string().optional().describe("Required deletion reason"), confirm: z.boolean().optional().describe("Must be true to confirm deletion"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: DESTRUCTIVE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuModifierGroupDelete, "group-id", a.group_id);
+    if (idError) return idError;
+    const gateError = deleteGate(menuModifierGroupDelete, a);
+    if (gateError) return gateError;
+    const fieldsError = fieldsValidationError(menuModifierGroupDelete, a.fields);
+    if (fieldsError) return fieldsError;
+    const path = `/v1/agent/menu/modifier-groups/${a.group_id}`;
+    const body = { reason: (a.reason ?? "").trim() };
+    if (a.dry_run) return dryRunResult(menuModifierGroupDelete.method, path, body);
+    return callWithAgent(menuModifierGroupDelete, body, a.fields, { path });
+  });
+
+  const recipeBaseFields = { name: z.string().optional().describe("Recipe base name (required on create)"), description: z.string().nullable().optional(), is_active: z.boolean().optional(), rendimiento_total: z.number().min(0).optional(), unidad_rendimiento: z.string().optional(), ingredients: z.array(recipeBaseIngredientSchema).optional().describe("Template ingredients") };
+  const RECIPE_BASE_WRITE_KEYS = ["name", "description", "is_active", "rendimiento_total", "unidad_rendimiento", "ingredients"];
+
+  const menuRecipeBaseCreate = requireContract("menu recipe base create");
+  server.registerTool("menu_recipe_base_create", { description: menuRecipeBaseCreate.description, inputSchema: z.object({ ...recipeBaseFields, fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const nameError = requireNonEmpty(menuRecipeBaseCreate, "name", a.name);
+    if (nameError) return nameError;
+    const ingredientsError = recipeBaseIngredientsError(menuRecipeBaseCreate, a.ingredients);
+    if (ingredientsError) return ingredientsError;
+    const fieldsError = fieldsValidationError(menuRecipeBaseCreate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, RECIPE_BASE_WRITE_KEYS);
+    if (a.dry_run) return dryRunResult(menuRecipeBaseCreate.method, menuRecipeBaseCreate.path, body);
+    return callWithAgent(menuRecipeBaseCreate, body, a.fields);
+  });
+
+  const menuRecipeBaseUpdate = requireContract("menu recipe base update");
+  server.registerTool("menu_recipe_base_update", { description: menuRecipeBaseUpdate.description, inputSchema: z.object({ recipe_base_id: z.string().describe("Recipe base UUID"), ...recipeBaseFields, fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuRecipeBaseUpdate, "recipe-base-id", a.recipe_base_id);
+    if (idError) return idError;
+    if (a.name !== undefined) { const nameError = requireNonEmpty(menuRecipeBaseUpdate, "name", a.name); if (nameError) return nameError; }
+    const ingredientsError = recipeBaseIngredientsError(menuRecipeBaseUpdate, a.ingredients);
+    if (ingredientsError) return ingredientsError;
+    const fieldsError = fieldsValidationError(menuRecipeBaseUpdate, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = pickDefined(a, RECIPE_BASE_WRITE_KEYS);
+    const path = `/v1/agent/menu/recipe-bases/${a.recipe_base_id}`;
+    if (a.dry_run) return dryRunResult(menuRecipeBaseUpdate.method, path, body);
+    return callWithAgent(menuRecipeBaseUpdate, body, a.fields, { path });
+  });
+
+  const menuRecipeBaseDelete = requireContract("menu recipe base delete");
+  server.registerTool("menu_recipe_base_delete", { description: menuRecipeBaseDelete.description, inputSchema: z.object({ recipe_base_id: z.string().describe("Recipe base UUID"), reason: z.string().optional().describe("Required deletion reason"), confirm: z.boolean().optional().describe("Must be true to confirm deletion"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: DESTRUCTIVE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuRecipeBaseDelete, "recipe-base-id", a.recipe_base_id);
+    if (idError) return idError;
+    const gateError = deleteGate(menuRecipeBaseDelete, a);
+    if (gateError) return gateError;
+    const fieldsError = fieldsValidationError(menuRecipeBaseDelete, a.fields);
+    if (fieldsError) return fieldsError;
+    const path = `/v1/agent/menu/recipe-bases/${a.recipe_base_id}`;
+    const body = { reason: (a.reason ?? "").trim() };
+    if (a.dry_run) return dryRunResult(menuRecipeBaseDelete.method, path, body);
+    return callWithAgent(menuRecipeBaseDelete, body, a.fields, { path });
   });
 
   server.registerTool("waro_schema", { description: "Introspect Waro API contracts — list all tools/contracts or detail one.", inputSchema: z.object({ command: z.string().optional().describe("e.g. sales list") }) }, async (a) => {

@@ -27,9 +27,18 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 - Timezone default `America/Bogota`
 - Never log `WARO_API_KEY` (client uses Bearer, never echoed)
 
-## Tools (35)
+## Tools (50)
 
 - `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_*` (8), `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`
+- Agent menu CRUD: `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`
+
+## Menu CRUD safety
+
+- Reads use `menu:read`; writes (`create`/`update`/`delete`) require a `menu:write` token. A read-only token gets a `403` `waro.agent.v1` envelope (`Insufficient scope: ...`), not a crash.
+- Deletes require `reason` (non-empty string) **and** `confirm: true`. Missing either returns `{ok:false, error:{kind:"validation"}}` with `isError:true` and makes no API call. Only `reason` is sent as the DELETE body.
+- `create`/`update` accept `dry_run: true` and return `{dry_run:true, method, path, body}` without calling the API (the planned API body is included).
+- Annotations: all writes declare `readOnlyHint:false`; deletes also declare `destructiveHint:true`.
+- API errors are mapped readably: 403 scope, 409 dependents (`Conflict: ... (products: N)`), 429 plan quota (`Plan quota exceeded: ...`), 422 validation (`Invalid request: ...`).
 
 ## Sanitization
 
@@ -41,4 +50,5 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 - sales list: `sales_list {limit:20, fields:"id,status,totalAmount"}`
 - inventory stock: `inventory_stock {limit:20, status_filter:"low", fields:"ingredient_name,current_stock,status"}`
 - menu: `menu_public {category_id:"<uuid>"}`, `product_detail {product_id:"<uuid>"}`
+- menu CRUD: `menu_categories_list {search:"Bebidas"}`, `menu_check_name {entity:"products", name:"Pizza"}`, `menu_product_create {name:"Pizza", price:12000, category_id:"<uuid>", dry_run:true}`, `menu_product_delete {product_id:"<uuid>", reason:"descontinuado", confirm:true}`
 - queries: `queries_run {spec:'{"dataset":"sales_items","measures":["revenue"],"dimensions":["product"],"limit":5}'}`

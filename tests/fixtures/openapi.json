@@ -341,6 +341,102 @@
      }
     }
    }
+  },
+  "/v1/agent/menu/products": {
+   "post": {
+    "operationId": "agent_create_product_v1_agent_menu_products_post",
+    "summary": "Create a menu product"
+   }
+  },
+  "/v1/agent/menu/products/{product_id}": {
+   "put": {
+    "operationId": "agent_update_product_v1_agent_menu_products__product_id__put",
+    "summary": "Update a menu product"
+   },
+   "delete": {
+    "operationId": "agent_delete_product_v1_agent_menu_products__product_id__delete",
+    "summary": "Delete or archive a menu product"
+   }
+  },
+  "/v1/agent/menu/categories": {
+   "get": {
+    "operationId": "agent_list_categories_v1_agent_menu_categories_get",
+    "summary": "List menu categories"
+   },
+   "post": {
+    "operationId": "agent_create_category_v1_agent_menu_categories_post",
+    "summary": "Create a menu category"
+   }
+  },
+  "/v1/agent/menu/categories/{category_id}": {
+   "put": {
+    "operationId": "agent_update_category_v1_agent_menu_categories__category_id__put",
+    "summary": "Update a menu category"
+   },
+   "delete": {
+    "operationId": "agent_delete_category_v1_agent_menu_categories__category_id__delete",
+    "summary": "Delete a menu category"
+   }
+  },
+  "/v1/agent/menu/categories/{category_id}/delete-impact": {
+   "get": {
+    "operationId": "agent_category_delete_impact_v1_agent_menu_categories__category_id__delete_impact_get",
+    "summary": "Preview category deletion impact"
+   }
+  },
+  "/v1/agent/menu/modifier-groups": {
+   "get": {
+    "operationId": "agent_list_modifier_groups_v1_agent_menu_modifier_groups_get",
+    "summary": "List modifier groups"
+   },
+   "post": {
+    "operationId": "agent_create_modifier_group_v1_agent_menu_modifier_groups_post",
+    "summary": "Create a modifier group"
+   }
+  },
+  "/v1/agent/menu/modifier-groups/{group_id}": {
+   "get": {
+    "operationId": "agent_get_modifier_group_v1_agent_menu_modifier_groups__group_id__get",
+    "summary": "Get a modifier group"
+   },
+   "put": {
+    "operationId": "agent_update_modifier_group_v1_agent_menu_modifier_groups__group_id__put",
+    "summary": "Update a modifier group"
+   },
+   "delete": {
+    "operationId": "agent_delete_modifier_group_v1_agent_menu_modifier_groups__group_id__delete",
+    "summary": "Delete or archive a modifier group"
+   }
+  },
+  "/v1/agent/menu/recipe-bases": {
+   "get": {
+    "operationId": "agent_list_recipe_bases_v1_agent_menu_recipe_bases_get",
+    "summary": "List recipe bases"
+   },
+   "post": {
+    "operationId": "agent_create_recipe_base_v1_agent_menu_recipe_bases_post",
+    "summary": "Create a recipe base"
+   }
+  },
+  "/v1/agent/menu/recipe-bases/{recipe_base_id}": {
+   "get": {
+    "operationId": "agent_get_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__get",
+    "summary": "Get a recipe base"
+   },
+   "put": {
+    "operationId": "agent_update_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__put",
+    "summary": "Update a recipe base"
+   },
+   "delete": {
+    "operationId": "agent_delete_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__delete",
+    "summary": "Delete a recipe base"
+   }
+  },
+  "/v1/agent/menu/check-name": {
+   "get": {
+    "operationId": "agent_check_name_v1_agent_menu_check_name_get",
+    "summary": "Check menu entity name availability"
+   }
   }
  }
 }

@@ -82,7 +82,7 @@ export function toAgentError(command: string, message: string, kind: string) {
 export function errorKind(message: string): string {
   if (/WARO_API_KEY|config file|profile|HOME/.test(message)) return "config";
   if (/unknown field|not allowed|must be|required|Invalid|UUID|YYYY-MM-DD/.test(message)) return "validation";
-  if (/HTTP|API|Cannot reach|Network|request|response|Resource not found|Insufficient scope|Rate limit|Server error/.test(message)) return "api";
+  if (/HTTP|API|Cannot reach|Network|request|response|Resource not found|Insufficient scope|Rate limit|Server error|Conflict|quota|Quota/.test(message)) return "api";
   return "unknown";
 }
 
