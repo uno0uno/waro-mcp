@@ -135,6 +135,14 @@ function pickDefined(args: Record<string, unknown>, keys: string[]): Record<stri
   return body;
 }
 
+function queryParams(values: Record<string, string | number | boolean | undefined>): Record<string, string | undefined> {
+  const query: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) query[key] = String(value);
+  }
+  return query;
+}
+
 function errorResult(contract: CommandContract, message: string, kind: string) {
   const err = toAgentError(contract.command, message, kind);
   return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
@@ -287,7 +295,7 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   }
 
   server.registerTool("waro_ping", { description: "Health check — returns ok.", inputSchema: z.object({}) }, async () => ({
-    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 50 tools available" }) }],
+    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 55 tools available" }) }],
   }));
 
   const salesList = requireContract("sales list");
@@ -372,13 +380,99 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   });
 
   const menuProducts = requireContract("menu products");
-  server.registerTool("menu_products", { description: menuProducts.description, inputSchema: z.object({ limit: z.number().min(1).max(250).default(50), offset: z.number().min(0).default(0), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => callWithAgent(menuProducts, { limit: a.limit, offset: a.offset }, a.fields));
+  server.registerTool("menu_products", { description: menuProducts.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional().describe("Search by name or description"), category_id: z.string().optional().describe("Category UUID"), is_available: z.boolean().optional(), is_resale: z.boolean().optional(), is_combo: z.boolean().optional(), station_id: z.string().optional().describe("Kitchen station UUID"), is_available_online: z.boolean().optional(), is_available_table_qr: z.boolean().optional(), has_recipe: z.boolean().optional(), include_all_types: z.boolean().optional().describe("Include menu and resale products"), sort: z.enum(["created_at_desc","created_at_asc","name_asc","name_desc","price_asc","price_desc","margin_asc","margin_desc"]).optional().describe("Sort order"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.category_id !== undefined) { const idError = validateUuidArg(menuProducts, "category-id", a.category_id); if (idError) return idError; }
+    if (a.station_id !== undefined) { const idError = validateUuidArg(menuProducts, "station-id", a.station_id); if (idError) return idError; }
+    const query = queryParams({ page: a.page, limit: a.limit, search: a.search, category_id: a.category_id, is_available: a.is_available, is_resale: a.is_resale, is_combo: a.is_combo, station_id: a.station_id, is_available_online: a.is_available_online, is_available_table_qr: a.is_available_table_qr, has_recipe: a.has_recipe, include_all_types: a.include_all_types, sort: a.sort });
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuProducts, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuProducts.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuProducts, {}, a.fields, { query });
+  });
 
   const menuRecipes = requireContract("menu recipes");
-  server.registerTool("menu_recipes", { description: menuRecipes.description, inputSchema: z.object({ limit: z.number().min(1).max(250).default(50), offset: z.number().min(0).default(0), fields: z.string().optional() }) }, async (a) => callWithAgent(menuRecipes, { limit: a.limit, offset: a.offset }, a.fields));
+  server.registerTool("menu_recipes", { description: menuRecipes.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional(), is_active: z.boolean().optional(), include_ingredients: z.boolean().optional().describe("Include template ingredients"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const query = queryParams({ page: a.page, limit: a.limit, search: a.search, is_active: a.is_active, include_ingredients: a.include_ingredients });
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuRecipes, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuRecipes.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuRecipes, {}, a.fields, { query });
+  });
 
   const menuModifiers = requireContract("menu modifiers");
-  server.registerTool("menu_modifiers", { description: menuModifiers.description, inputSchema: z.object({ limit: z.number().min(1).max(250).default(50), offset: z.number().min(0).default(0), fields: z.string().optional() }) }, async (a) => callWithAgent(menuModifiers, { limit: a.limit, offset: a.offset }, a.fields));
+  server.registerTool("menu_modifiers", { description: menuModifiers.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional(), product_id: z.string().optional().describe("Filter by associated product UUID"), is_required: z.boolean().optional(), estado: z.enum(["activo","archivado","todos"]).optional().describe("Filter by estado: activo/archivado/todos"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.product_id !== undefined) { const idError = validateUuidArg(menuModifiers, "product-id", a.product_id); if (idError) return idError; }
+    const query = queryParams({ page: a.page, limit: a.limit, search: a.search, product_id: a.product_id, is_required: a.is_required, estado: a.estado });
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuModifiers, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: withQuery(menuModifiers.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuModifiers, {}, a.fields, { query });
+  });
+
+  const menuProductGet = requireContract("menu product get");
+  server.registerTool("menu_product_get", { description: menuProductGet.description, inputSchema: z.object({ product_id: z.string().describe("Product UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuProductGet, "product-id", a.product_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/products/${a.product_id}`;
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuProductGet, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path }, null, 2) }] };
+    }
+    return callWithAgent(menuProductGet, {}, a.fields, { path });
+  });
+
+  const menuProductStats = requireContract("menu product stats");
+  server.registerTool("menu_product_stats", { description: menuProductStats.description, inputSchema: z.object({ fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuProductStats, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: menuProductStats.path }, null, 2) }] };
+    }
+    return callWithAgent(menuProductStats, {}, a.fields);
+  });
+
+  const menuModifierGroupGet = requireContract("menu modifier group get");
+  server.registerTool("menu_modifier_group_get", { description: menuModifierGroupGet.description, inputSchema: z.object({ group_id: z.string().describe("Modifier group UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuModifierGroupGet, "group-id", a.group_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/modifier-groups/${a.group_id}`;
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuModifierGroupGet, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path }, null, 2) }] };
+    }
+    return callWithAgent(menuModifierGroupGet, {}, a.fields, { path });
+  });
+
+  const menuModifierGroupStats = requireContract("menu modifier group stats");
+  server.registerTool("menu_modifier_group_stats", { description: menuModifierGroupStats.description, inputSchema: z.object({ fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuModifierGroupStats, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path: menuModifierGroupStats.path }, null, 2) }] };
+    }
+    return callWithAgent(menuModifierGroupStats, {}, a.fields);
+  });
+
+  const menuRecipeBaseGet = requireContract("menu recipe base get");
+  server.registerTool("menu_recipe_base_get", { description: menuRecipeBaseGet.description, inputSchema: z.object({ recipe_base_id: z.string().describe("Recipe base UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuRecipeBaseGet, "recipe-base-id", a.recipe_base_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/recipe-bases/${a.recipe_base_id}`;
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuRecipeBaseGet, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, path }, null, 2) }] };
+    }
+    return callWithAgent(menuRecipeBaseGet, {}, a.fields, { path });
+  });
 
   const analyticsMenu = requireContract("analytics menu");
   server.registerTool("analytics_menu", { description: analyticsMenu.description, inputSchema: z.object({ date_from: z.string().optional(), date_to: z.string().optional(), limit: z.number().int().min(1).max(100).default(10), fields: z.string().optional() }) }, async (a) => {
@@ -591,6 +685,7 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
     const nameError = requireNonEmpty(menuProductCreate, "name", a.name);
     if (nameError) return nameError;
     if (a.price === undefined) return errorResult(menuProductCreate, "price is required on create", "validation");
+    if (a.category_id === undefined) return errorResult(menuProductCreate, "category_id is required on create", "validation");
     const categoryError = validateUuidArg(menuProductCreate, "category-id", a.category_id);
     if (categoryError) return categoryError;
     const refsError = productRefsError(menuProductCreate, a);

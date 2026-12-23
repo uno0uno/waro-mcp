@@ -229,8 +229,41 @@ test("agent menu CRUD contracts use menu:read/menu:write scopes and exact paths"
   }
 
   const menuContracts = CONTRACTS.filter((c) => c.path.startsWith("/v1/agent/menu/"));
-  assert.equal(menuContracts.length, 15);
+  assert.equal(menuContracts.length, 23);
   for (const contract of menuContracts) {
     assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${contract.command} topLevelKeys`);
   }
+});
+
+test("agent menu read contracts cover list filters and get/stats tools", () => {
+  const expected = [
+    { command: "menu products", method: "GET", path: "/v1/agent/menu/products", scope: "menu:read", shape: "data_rows", paginates: true },
+    { command: "menu recipes", method: "GET", path: "/v1/agent/menu/recipe-bases", scope: "menu:read", shape: "data_rows", paginates: true },
+    { command: "menu modifiers", method: "GET", path: "/v1/agent/menu/modifier-groups", scope: "menu:read", shape: "data_rows", paginates: true },
+    { command: "menu product get", method: "GET", path: "/v1/agent/menu/products/{product_id}", scope: "menu:read", shape: "data_object", paginates: false },
+    { command: "menu product stats", method: "GET", path: "/v1/agent/menu/products/stats", scope: "menu:read", shape: "data_object", paginates: false },
+    { command: "menu modifier group get", method: "GET", path: "/v1/agent/menu/modifier-groups/{group_id}", scope: "menu:read", shape: "data_object", paginates: false },
+    { command: "menu modifier group stats", method: "GET", path: "/v1/agent/menu/modifier-groups/stats/summary", scope: "menu:read", shape: "data_object", paginates: false },
+    { command: "menu recipe base get", method: "GET", path: "/v1/agent/menu/recipe-bases/{recipe_base_id}", scope: "menu:read", shape: "data_object", paginates: false },
+  ];
+
+  for (const item of expected) {
+    const contract = contractFor(item.command);
+    assert.ok(contract, `missing contract ${item.command}`);
+    assert.equal(contract.method, item.method, `${item.command} method`);
+    assert.equal(contract.path, item.path, `${item.command} path`);
+    assert.equal(contract.scope, item.scope, `${item.command} scope`);
+    assert.equal(contract.shape, item.shape, `${item.command} shape`);
+    assert.equal(contract.paginates, item.paginates, `${item.command} paginates`);
+    assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${item.command} topLevelKeys`);
+  }
+
+  assert.ok(contractFor("menu products").fields.includes("is_available_table_qr"));
+  assert.ok(contractFor("menu modifiers").fields.includes("is_active"));
+  assert.ok(contractFor("menu recipes").fields.includes("rendimiento_total"));
+  assert.ok(contractFor("menu product get").fields.includes("kitchen_name"));
+  assert.ok(contractFor("menu product stats").fields.includes("avg_margin"));
+  assert.ok(contractFor("menu modifier group get").fields.includes("products"));
+  assert.ok(contractFor("menu modifier group stats").fields.includes("products_with_modifiers"));
+  assert.ok(contractFor("menu recipe base get").fields.includes("unidad_rendimiento"));
 });

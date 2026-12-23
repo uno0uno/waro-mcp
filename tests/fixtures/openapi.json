@@ -343,12 +343,20 @@
    }
   },
   "/v1/agent/menu/products": {
+   "get": {
+    "operationId": "agent_list_products_v1_agent_menu_products_get",
+    "summary": "List menu products"
+   },
    "post": {
     "operationId": "agent_create_product_v1_agent_menu_products_post",
     "summary": "Create a menu product"
    }
   },
   "/v1/agent/menu/products/{product_id}": {
+   "get": {
+    "operationId": "agent_get_product_v1_agent_menu_products__product_id__get",
+    "summary": "Get a menu product"
+   },
    "put": {
     "operationId": "agent_update_product_v1_agent_menu_products__product_id__put",
     "summary": "Update a menu product"
@@ -356,6 +364,12 @@
    "delete": {
     "operationId": "agent_delete_product_v1_agent_menu_products__product_id__delete",
     "summary": "Delete or archive a menu product"
+   }
+  },
+  "/v1/agent/menu/products/stats": {
+   "get": {
+    "operationId": "agent_get_product_stats_v1_agent_menu_products_stats_get",
+    "summary": "Get product statistics"
    }
   },
   "/v1/agent/menu/categories": {
@@ -406,6 +420,12 @@
    "delete": {
     "operationId": "agent_delete_modifier_group_v1_agent_menu_modifier_groups__group_id__delete",
     "summary": "Delete or archive a modifier group"
+   }
+  },
+  "/v1/agent/menu/modifier-groups/stats/summary": {
+   "get": {
+    "operationId": "agent_get_modifier_group_stats_v1_agent_menu_modifier_groups_stats_summary_get",
+    "summary": "Get modifier group statistics"
    }
   },
   "/v1/agent/menu/recipe-bases": {

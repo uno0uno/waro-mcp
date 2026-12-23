@@ -27,10 +27,12 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 - Timezone default `America/Bogota`
 - Never log `WARO_API_KEY` (client uses Bearer, never echoed)
 
-## Tools (50)
+## Tools (55)
 
 - `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_*` (8), `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`
-- Agent menu CRUD: `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`
+- Menu list filters (`menu:read`): `menu_products` (`search`, `category_id`, `is_available`, `is_resale`, `is_combo`, `station_id`, `is_available_online`, `is_available_table_qr`, `has_recipe`, `include_all_types`, `sort`), `menu_modifiers` (`search`, `product_id`, `is_required`, `estado`), `menu_recipes` (`search`, `is_active`, `include_ingredients`); all paginate with `page`/`limit`
+- Agent menu reads (`menu:read`): `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_get`, `menu_product_stats`, `menu_modifier_group_get`, `menu_modifier_group_stats`, `menu_recipe_base_get`
+- Agent menu writes (`menu:write`): `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`
 
 ## Menu CRUD safety
 
@@ -49,6 +51,6 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 
 - sales list: `sales_list {limit:20, fields:"id,status,totalAmount"}`
 - inventory stock: `inventory_stock {limit:20, status_filter:"low", fields:"ingredient_name,current_stock,status"}`
-- menu: `menu_public {category_id:"<uuid>"}`, `product_detail {product_id:"<uuid>"}`
+- menu: `menu_public {category_id:"<uuid>"}`, `product_detail {product_id:"<uuid>"}`, `menu_products {search:"pizza", is_resale:false, sort:"price_desc"}`, `menu_product_get {product_id:"<uuid>"}`, `menu_product_stats {}`, `menu_modifier_group_stats {}`, `menu_recipe_base_get {recipe_base_id:"<uuid>"}`
 - menu CRUD: `menu_categories_list {search:"Bebidas"}`, `menu_check_name {entity:"products", name:"Pizza"}`, `menu_product_create {name:"Pizza", price:12000, category_id:"<uuid>", dry_run:true}`, `menu_product_delete {product_id:"<uuid>", reason:"descontinuado", confirm:true}`
 - queries: `queries_run {spec:'{"dataset":"sales_items","measures":["revenue"],"dimensions":["product"],"limit":5}'}`

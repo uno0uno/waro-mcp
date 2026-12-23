@@ -81,11 +81,18 @@ Legacy (MCP_AUTH_TOKEN solo si el servidor lo exige, no es el waro_sk):
 
 Default `WARO_API_URL` is `https://api.warocol.com` — override via `WARO_API_URL` env or profile `api_url` in `~/.waro/config.toml`. Supports `WARO_PROFILE` (same as `waro-cli/src/config.rs:28`).
 
-## Tools (50)
+## Tools (55)
 
 Base: `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_menu|food_cost|alerts|data_quality|cohort|waros|rfm|churn_risk`, `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`.
 
-Agent menu CRUD (`menu:read` / `menu:write` scope): `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`.
+Menu list filters (`menu:read` scope, agent GET endpoints):
+- `menu_products`: `page`, `limit`, `search`, `category_id`, `is_available`, `is_resale`, `is_combo`, `station_id`, `is_available_online`, `is_available_table_qr`, `has_recipe`, `include_all_types`, `sort` (`created_at_desc|created_at_asc|name_asc|name_desc|price_asc|price_desc|margin_asc|margin_desc`).
+- `menu_modifiers`: `page`, `limit`, `search`, `product_id`, `is_required`, `estado` (`activo|archivado|todos`).
+- `menu_recipes`: `page`, `limit`, `search`, `is_active`, `include_ingredients`.
+
+Agent menu reads (`menu:read` scope): `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_get`, `menu_product_stats`, `menu_modifier_group_get`, `menu_modifier_group_stats`, `menu_recipe_base_get`.
+
+Agent menu writes (`menu:write` scope): `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`.
 
 All tools return `waro.agent.v1` envelope; errors set `isError:true`. `suppliers_list` strips `access_token` and masks phones. Customer tools keep their existing output by default; pass `include_contact:false` to mask customer phones.
 
