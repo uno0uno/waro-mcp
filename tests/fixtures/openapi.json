@@ -5,6 +5,266 @@
   "version": "1.0.0"
  },
  "paths": {
+  "/v1/agent/metrics/overview": {
+   "post": {
+    "operationId": "get_metrics_overview_v1_agent_metrics_overview_post",
+    "summary": "Composite KPI overview for agents"
+   }
+  },
+  "/v1/agent/menu/products": {
+   "get": {
+    "operationId": "agent_list_products_v1_agent_menu_products_get",
+    "summary": "List menu products"
+   },
+   "post": {
+    "operationId": "agent_create_product_v1_agent_menu_products_post",
+    "summary": "Create a menu product"
+   }
+  },
+  "/v1/agent/menu/products/stats": {
+   "get": {
+    "operationId": "agent_get_product_stats_v1_agent_menu_products_stats_get",
+    "summary": "Get product statistics"
+   }
+  },
+  "/v1/agent/menu/products/upload-image": {
+   "post": {
+    "operationId": "agent_upload_product_image_v1_agent_menu_products_upload_image_post",
+    "summary": "Upload a product image from a source URL"
+   }
+  },
+  "/v1/agent/menu/products/{product_id}": {
+   "get": {
+    "operationId": "agent_get_product_v1_agent_menu_products__product_id__get",
+    "summary": "Get a menu product"
+   },
+   "put": {
+    "operationId": "agent_update_product_v1_agent_menu_products__product_id__put",
+    "summary": "Update a menu product"
+   },
+   "delete": {
+    "operationId": "agent_delete_product_v1_agent_menu_products__product_id__delete",
+    "summary": "Delete or archive a menu product"
+   }
+  },
+  "/v1/agent/menu/categories": {
+   "get": {
+    "operationId": "agent_list_categories_v1_agent_menu_categories_get",
+    "summary": "List menu categories"
+   },
+   "post": {
+    "operationId": "agent_create_category_v1_agent_menu_categories_post",
+    "summary": "Create a menu category"
+   }
+  },
+  "/v1/agent/menu/categories/{category_id}": {
+   "put": {
+    "operationId": "agent_update_category_v1_agent_menu_categories__category_id__put",
+    "summary": "Update a menu category"
+   },
+   "delete": {
+    "operationId": "agent_delete_category_v1_agent_menu_categories__category_id__delete",
+    "summary": "Delete a menu category"
+   }
+  },
+  "/v1/agent/menu/categories/{category_id}/delete-impact": {
+   "get": {
+    "operationId": "agent_category_delete_impact_v1_agent_menu_categories__category_id__delete_impact_get",
+    "summary": "Preview category deletion impact"
+   }
+  },
+  "/v1/agent/menu/modifier-groups": {
+   "get": {
+    "operationId": "agent_list_modifier_groups_v1_agent_menu_modifier_groups_get",
+    "summary": "List modifier groups"
+   },
+   "post": {
+    "operationId": "agent_create_modifier_group_v1_agent_menu_modifier_groups_post",
+    "summary": "Create a modifier group"
+   }
+  },
+  "/v1/agent/menu/modifier-groups/stats/summary": {
+   "get": {
+    "operationId": "agent_get_modifier_group_stats_v1_agent_menu_modifier_groups_stats_summary_get",
+    "summary": "Get modifier group statistics"
+   }
+  },
+  "/v1/agent/menu/modifier-groups/{group_id}": {
+   "get": {
+    "operationId": "agent_get_modifier_group_v1_agent_menu_modifier_groups__group_id__get",
+    "summary": "Get a modifier group"
+   },
+   "put": {
+    "operationId": "agent_update_modifier_group_v1_agent_menu_modifier_groups__group_id__put",
+    "summary": "Update a modifier group"
+   },
+   "delete": {
+    "operationId": "agent_delete_modifier_group_v1_agent_menu_modifier_groups__group_id__delete",
+    "summary": "Delete or archive a modifier group"
+   }
+  },
+  "/v1/agent/menu/recipe-bases": {
+   "get": {
+    "operationId": "agent_list_recipe_bases_v1_agent_menu_recipe_bases_get",
+    "summary": "List recipe bases"
+   },
+   "post": {
+    "operationId": "agent_create_recipe_base_v1_agent_menu_recipe_bases_post",
+    "summary": "Create a recipe base"
+   }
+  },
+  "/v1/agent/menu/recipe-bases/{recipe_base_id}": {
+   "get": {
+    "operationId": "agent_get_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__get",
+    "summary": "Get a recipe base"
+   },
+   "put": {
+    "operationId": "agent_update_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__put",
+    "summary": "Update a recipe base"
+   },
+   "delete": {
+    "operationId": "agent_delete_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__delete",
+    "summary": "Delete a recipe base"
+   }
+  },
+  "/v1/agent/menu/check-name": {
+   "get": {
+    "operationId": "agent_check_name_v1_agent_menu_check_name_get",
+    "summary": "Check menu entity name availability"
+   }
+  },
+  "/v1/agent/menu/stations": {
+   "get": {
+    "operationId": "agent_list_stations_v1_agent_menu_stations_get",
+    "summary": "List kitchen stations"
+   }
+  },
+  "/v1/agent/menu/stations/categories": {
+   "get": {
+    "operationId": "agent_list_category_stations_v1_agent_menu_stations_categories_get",
+    "summary": "List category to station mappings"
+   }
+  },
+  "/v1/agent/menu/tax-config": {
+   "get": {
+    "operationId": "agent_get_tax_config_v1_agent_menu_tax_config_get",
+    "summary": "Get tenant tax configuration"
+   }
+  },
+  "/v1/agent/menu/ingredients": {
+   "get": {
+    "operationId": "agent_list_ingredients_v1_agent_menu_ingredients_get",
+    "summary": "List warehouse ingredients"
+   },
+   "post": {
+    "operationId": "agent_create_ingredient_v1_agent_menu_ingredients_post",
+    "summary": "Create a tenant ingredient"
+   }
+  },
+  "/v1/agent/menu/ingredients/match": {
+   "get": {
+    "operationId": "agent_match_ingredient_v1_agent_menu_ingredients_match_get",
+    "summary": "Match an ingredient by name"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}": {
+   "get": {
+    "operationId": "agent_get_ingredient_v1_agent_menu_ingredients__ingredient_id__get",
+    "summary": "Get a warehouse ingredient"
+   },
+   "patch": {
+    "operationId": "agent_update_ingredient_v1_agent_menu_ingredients__ingredient_id__patch",
+    "summary": "Update a tenant ingredient"
+   },
+   "delete": {
+    "operationId": "agent_delete_ingredient_v1_agent_menu_ingredients__ingredient_id__delete",
+    "summary": "Delete a tenant ingredient"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}/variants": {
+   "get": {
+    "operationId": "agent_list_ingredient_variants_v1_agent_menu_ingredients__ingredient_id__variants_get",
+    "summary": "List variants of a base ingredient"
+   }
+  },
+  "/v1/agent/menu/warehouse-categories": {
+   "get": {
+    "operationId": "agent_list_warehouse_categories_v1_agent_menu_warehouse_categories_get",
+    "summary": "List warehouse categories"
+   },
+   "post": {
+    "operationId": "agent_create_warehouse_category_v1_agent_menu_warehouse_categories_post",
+    "summary": "Create a warehouse category"
+   }
+  },
+  "/v1/agent/menu/purchase-units/by-ingredient/{ingredient_id}": {
+   "get": {
+    "operationId": "agent_get_purchase_units_by_ingredient_v1_agent_menu_purchase_units_by_ingredient__ingredient_id__get",
+    "summary": "List purchase units by ingredient"
+   }
+  },
+  "/v1/agent/menu/incomplete-resale": {
+   "get": {
+    "operationId": "agent_list_incomplete_resale_v1_agent_menu_incomplete_resale_get",
+    "summary": "List incomplete resale ingredients"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}/archive": {
+   "patch": {
+    "operationId": "agent_archive_ingredient_v1_agent_menu_ingredients__ingredient_id__archive_patch",
+    "summary": "Archive a tenant ingredient"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}/restore": {
+   "patch": {
+    "operationId": "agent_restore_ingredient_v1_agent_menu_ingredients__ingredient_id__restore_patch",
+    "summary": "Restore an archived tenant ingredient"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}/unit-weight": {
+   "patch": {
+    "operationId": "agent_update_ingredient_unit_weight_v1_agent_menu_ingredients__ingredient_id__unit_weight_patch",
+    "summary": "Update an ingredient unit weight"
+   }
+  },
+  "/v1/agent/menu/warehouse-categories/{category_id}": {
+   "patch": {
+    "operationId": "agent_rename_warehouse_category_v1_agent_menu_warehouse_categories__category_id__patch",
+    "summary": "Rename a warehouse category"
+   }
+  },
+  "/v1/agent/menu/warehouse-categories/{category_id}/archive": {
+   "patch": {
+    "operationId": "agent_archive_warehouse_category_v1_agent_menu_warehouse_categories__category_id__archive_patch",
+    "summary": "Archive a warehouse category"
+   }
+  },
+  "/v1/agent/menu/purchase-units": {
+   "post": {
+    "operationId": "agent_create_purchase_unit_v1_agent_menu_purchase_units_post",
+    "summary": "Create an ingredient purchase unit"
+   }
+  },
+  "/v1/agent/menu/purchase-units/{purchase_unit_id}": {
+   "put": {
+    "operationId": "agent_update_purchase_unit_v1_agent_menu_purchase_units__purchase_unit_id__put",
+    "summary": "Update an ingredient purchase unit"
+   },
+   "delete": {
+    "operationId": "agent_delete_purchase_unit_v1_agent_menu_purchase_units__purchase_unit_id__delete",
+    "summary": "Delete an ingredient purchase unit"
+   }
+  },
+  "/v1/agent/menu/stations/categories/{category_id}": {
+   "post": {
+    "operationId": "agent_set_category_station_v1_agent_menu_stations_categories__category_id__post",
+    "summary": "Set or clear a category station mapping"
+   },
+   "delete": {
+    "operationId": "agent_delete_category_station_v1_agent_menu_stations_categories__category_id__delete",
+    "summary": "Delete a category station mapping"
+   }
+  },
   "/v1/restaurant": {
    "get": {
     "operationId": "get_restaurant_profile_v1_restaurant_get",
@@ -289,255 +549,6 @@
    "get": {
     "operationId": "v1_get_product_detail_v1_product__product_id__get",
     "summary": "V1 Get Product Detail"
-   }
-  },
-  "/v1/agent/metrics/overview": {
-   "post": {
-    "tags": [
-     "Agent API"
-    ],
-    "summary": "Composite KPI overview for agents",
-    "description": "Retorna una vista compuesta de KPIs del negocio para agentes/MCP.\n\nIncluye ventas del periodo (totalSales, totalOrders, avgTicket y conteos\ncompleted/cancelled/pending), margen bruto / food cost %, clientes nuevos\nvs recurrentes (excluyendo perfiles no identificados como \"Genérico\" o\nteléfono 0000000000), valor de inventario + stock bajo/negativo, resumen\nde alertas (critical/warning/info) y un bloque `quality` que marca stock\nnegativo y alertas de calidad de datos.\n\nSi no se envían fechas se usa el periodo por defecto (1 de enero del año\nactual hasta hoy en la zona horaria indicada). Si se envían `compareFrom`\ny `compareTo`, `data.deltas` incluye la variación (delta absoluto, % y\ntipo de cambio) contra ese periodo de comparación.\n\n**Autenticación requerida:**\n- Header `Authorization: Bearer waro_sk_xxx`\n- O header `X-API-Key: waro_sk_xxx`\n\n**Scope requerido:** `read` o `write` (lectura global; el endpoint compone\nventas, analytics, inventario y clientes).",
-    "operationId": "get_metrics_overview_v1_agent_metrics_overview_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "anyOf": [
-         {
-          "$ref": "#/components/schemas/AgentMetricsOverviewRequest"
-         },
-         {
-          "type": "null"
-         }
-        ],
-        "title": "Body"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Stable envelope {success, data, meta} with KPI blocks and quality flags",
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Get Metrics Overview V1 Agent Metrics Overview Post"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/v1/agent/menu/products": {
-   "get": {
-    "operationId": "agent_list_products_v1_agent_menu_products_get",
-    "summary": "List menu products"
-   },
-   "post": {
-    "operationId": "agent_create_product_v1_agent_menu_products_post",
-    "summary": "Create a menu product"
-   }
-  },
-  "/v1/agent/menu/products/{product_id}": {
-   "get": {
-    "operationId": "agent_get_product_v1_agent_menu_products__product_id__get",
-    "summary": "Get a menu product"
-   },
-   "put": {
-    "operationId": "agent_update_product_v1_agent_menu_products__product_id__put",
-    "summary": "Update a menu product"
-   },
-   "delete": {
-    "operationId": "agent_delete_product_v1_agent_menu_products__product_id__delete",
-    "summary": "Delete or archive a menu product"
-   }
-  },
-  "/v1/agent/menu/products/stats": {
-   "get": {
-    "operationId": "agent_get_product_stats_v1_agent_menu_products_stats_get",
-    "summary": "Get product statistics"
-   }
-  },
-  "/v1/agent/menu/categories": {
-   "get": {
-    "operationId": "agent_list_categories_v1_agent_menu_categories_get",
-    "summary": "List menu categories"
-   },
-   "post": {
-    "operationId": "agent_create_category_v1_agent_menu_categories_post",
-    "summary": "Create a menu category"
-   }
-  },
-  "/v1/agent/menu/categories/{category_id}": {
-   "put": {
-    "operationId": "agent_update_category_v1_agent_menu_categories__category_id__put",
-    "summary": "Update a menu category"
-   },
-   "delete": {
-    "operationId": "agent_delete_category_v1_agent_menu_categories__category_id__delete",
-    "summary": "Delete a menu category"
-   }
-  },
-  "/v1/agent/menu/categories/{category_id}/delete-impact": {
-   "get": {
-    "operationId": "agent_category_delete_impact_v1_agent_menu_categories__category_id__delete_impact_get",
-    "summary": "Preview category deletion impact"
-   }
-  },
-  "/v1/agent/menu/modifier-groups": {
-   "get": {
-    "operationId": "agent_list_modifier_groups_v1_agent_menu_modifier_groups_get",
-    "summary": "List modifier groups"
-   },
-   "post": {
-    "operationId": "agent_create_modifier_group_v1_agent_menu_modifier_groups_post",
-    "summary": "Create a modifier group"
-   }
-  },
-  "/v1/agent/menu/modifier-groups/{group_id}": {
-   "get": {
-    "operationId": "agent_get_modifier_group_v1_agent_menu_modifier_groups__group_id__get",
-    "summary": "Get a modifier group"
-   },
-   "put": {
-    "operationId": "agent_update_modifier_group_v1_agent_menu_modifier_groups__group_id__put",
-    "summary": "Update a modifier group"
-   },
-   "delete": {
-    "operationId": "agent_delete_modifier_group_v1_agent_menu_modifier_groups__group_id__delete",
-    "summary": "Delete or archive a modifier group"
-   }
-  },
-  "/v1/agent/menu/modifier-groups/stats/summary": {
-   "get": {
-    "operationId": "agent_get_modifier_group_stats_v1_agent_menu_modifier_groups_stats_summary_get",
-    "summary": "Get modifier group statistics"
-   }
-  },
-  "/v1/agent/menu/recipe-bases": {
-   "get": {
-    "operationId": "agent_list_recipe_bases_v1_agent_menu_recipe_bases_get",
-    "summary": "List recipe bases"
-   },
-   "post": {
-    "operationId": "agent_create_recipe_base_v1_agent_menu_recipe_bases_post",
-    "summary": "Create a recipe base"
-   }
-  },
-  "/v1/agent/menu/recipe-bases/{recipe_base_id}": {
-   "get": {
-    "operationId": "agent_get_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__get",
-    "summary": "Get a recipe base"
-   },
-   "put": {
-    "operationId": "agent_update_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__put",
-    "summary": "Update a recipe base"
-   },
-   "delete": {
-    "operationId": "agent_delete_recipe_base_v1_agent_menu_recipe_bases__recipe_base_id__delete",
-    "summary": "Delete a recipe base"
-   }
-  },
-  "/v1/agent/menu/check-name": {
-   "get": {
-    "operationId": "agent_check_name_v1_agent_menu_check_name_get",
-    "summary": "Check menu entity name availability"
-   }
-  },
-  "/v1/agent/menu/stations": {
-   "get": {
-    "operationId": "agent_list_stations_v1_agent_menu_stations_get",
-    "summary": "List kitchen stations"
-   }
-  },
-  "/v1/agent/menu/stations/categories": {
-   "get": {
-    "operationId": "agent_list_category_stations_v1_agent_menu_stations_categories_get",
-    "summary": "List category to station mappings"
-   }
-  },
-  "/v1/agent/menu/tax-config": {
-   "get": {
-    "operationId": "agent_get_tax_config_v1_agent_menu_tax_config_get",
-    "summary": "Get tenant tax configuration"
-   }
-  },
-  "/v1/agent/menu/ingredients": {
-   "get": {
-    "operationId": "agent_list_ingredients_v1_agent_menu_ingredients_get",
-    "summary": "List warehouse ingredients"
-   },
-   "post": {
-    "operationId": "agent_create_ingredient_v1_agent_menu_ingredients_post",
-    "summary": "Create a tenant ingredient"
-   }
-  },
-  "/v1/agent/menu/ingredients/match": {
-   "get": {
-    "operationId": "agent_match_ingredient_v1_agent_menu_ingredients_match_get",
-    "summary": "Match an ingredient by name"
-   }
-  },
-  "/v1/agent/menu/ingredients/{ingredient_id}": {
-   "get": {
-    "operationId": "agent_get_ingredient_v1_agent_menu_ingredients__ingredient_id__get",
-    "summary": "Get a warehouse ingredient"
-   },
-   "patch": {
-    "operationId": "agent_update_ingredient_v1_agent_menu_ingredients__ingredient_id__patch",
-    "summary": "Update a tenant ingredient"
-   },
-   "delete": {
-    "operationId": "agent_delete_ingredient_v1_agent_menu_ingredients__ingredient_id__delete",
-    "summary": "Delete a tenant ingredient"
-   }
-  },
-  "/v1/agent/menu/ingredients/{ingredient_id}/variants": {
-   "get": {
-    "operationId": "agent_list_ingredient_variants_v1_agent_menu_ingredients__ingredient_id__variants_get",
-    "summary": "List variants of a base ingredient"
-   }
-  },
-  "/v1/agent/menu/warehouse-categories": {
-   "get": {
-    "operationId": "agent_list_warehouse_categories_v1_agent_menu_warehouse_categories_get",
-    "summary": "List warehouse categories"
-   },
-   "post": {
-    "operationId": "agent_create_warehouse_category_v1_agent_menu_warehouse_categories_post",
-    "summary": "Create a warehouse category"
-   }
-  },
-  "/v1/agent/menu/purchase-units/by-ingredient/{ingredient_id}": {
-   "get": {
-    "operationId": "agent_get_purchase_units_by_ingredient_v1_agent_menu_purchase_units_by_ingredient__ingredient_id__get",
-    "summary": "List purchase units by ingredient"
-   }
-  },
-  "/v1/agent/menu/incomplete-resale": {
-   "get": {
-    "operationId": "agent_list_incomplete_resale_v1_agent_menu_incomplete_resale_get",
-    "summary": "List incomplete resale ingredients"
-   }
-  },
-  "/v1/agent/menu/products/upload-image": {
-   "post": {
-    "operationId": "agent_upload_product_image_v1_agent_menu_products_upload_image_post",
-    "summary": "Upload a product image from a source URL"
    }
   }
  }

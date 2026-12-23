@@ -98,10 +98,10 @@ async function withApiResponder(responder, callback) {
   }
 }
 
-test("tool list exposes 67 tools, batch 2 tools and no dead 'all' param", async () => {
+test("tool list exposes 81 tools, batch 2 tools and no dead 'all' param", async () => {
   await withServer(async ({ client }) => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 67);
+    assert.equal(tools.length, 81);
     const names = tools.map((t) => t.name);
     assert.ok(names.includes("metrics_overview"));
     assert.equal(names.includes("waros_customer"), false);
@@ -133,6 +133,20 @@ test("tool list exposes 67 tools, batch 2 tools and no dead 'all' param", async 
       "menu_incomplete_resale_list",
       "menu_product_convert_to_resale",
       "menu_product_set_image",
+      "menu_ingredient_create",
+      "menu_ingredient_update",
+      "menu_ingredient_archive",
+      "menu_ingredient_restore",
+      "menu_ingredient_unit_weight",
+      "menu_ingredient_delete",
+      "menu_warehouse_category_create",
+      "menu_warehouse_category_update",
+      "menu_warehouse_category_archive",
+      "menu_purchase_unit_create",
+      "menu_purchase_unit_update",
+      "menu_purchase_unit_delete",
+      "menu_category_station_set",
+      "menu_category_station_delete",
     ]) {
       assert.ok(names.includes(name), `missing ${name}`);
     }
@@ -1531,4 +1545,383 @@ test("menu_product_convert_to_resale composes ingredient + product update with d
     assert.match(env.error.message, /Ingredient creation failed: Conflict:/);
     assert.deepEqual(requests.map((r) => r.method), ["GET", "POST"]);
   });
+});
+
+test("warehouse CRUD and category-station writes expose annotations and forward exact bodies", async () => {
+  const okResponder = () => ({
+    status: 200,
+    body: { success: true, data: { id: PROFILE_ID, name: "Queso", unit: "und", is_active: true, scope: "tenant", can_manage: true, station_id: PROFILE_ID, category_id: PROFILE_ID }, meta: { tenantId: "t1", tokenId: "tk1" } },
+  });
+  const cases = [
+    {
+      tool: "menu_ingredient_create",
+      args: {
+        name: "Queso",
+        unit: "und",
+        type: "food",
+        category: "Lacteos",
+        warehouse_category_id: PROFILE_ID,
+        costo_unitario: 15000,
+        parent_id: PROFILE_ID,
+        is_resale: false,
+        unit_weight_gr: 500,
+        unit_weight_unit: "gr",
+        purchase_units: [{ purchase_unit: "paquete", is_default: true }],
+        fields: "id,name",
+      },
+      method: "POST",
+      path: "/v1/agent/menu/ingredients",
+      body: {
+        name: "Queso",
+        unit: "und",
+        type: "food",
+        category: "Lacteos",
+        warehouse_category_id: PROFILE_ID,
+        costo_unitario: 15000,
+        parent_id: PROFILE_ID,
+        is_resale: false,
+        unit_weight_gr: 500,
+        unit_weight_unit: "gr",
+        purchase_units: [{ purchase_unit: "paquete", is_default: true }],
+      },
+      command: "menu ingredient create",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_ingredient_update",
+      args: {
+        ingredient_id: PROFILE_ID,
+        name: "Queso 2",
+        unit: "kg",
+        category: null,
+        warehouse_category_id: null,
+        costo_unitario: null,
+        parent_id: "",
+        is_resale: false,
+        unit_weight_gr: 120,
+        unit_weight_unit: "ml",
+        purchase_units: [{ purchase_unit: "caja" }],
+      },
+      method: "PATCH",
+      path: `/v1/agent/menu/ingredients/${PROFILE_ID}`,
+      body: {
+        name: "Queso 2",
+        unit: "kg",
+        category: null,
+        warehouse_category_id: null,
+        costo_unitario: null,
+        parent_id: "",
+        is_resale: false,
+        unit_weight_gr: 120,
+        unit_weight_unit: "ml",
+        purchase_units: [{ purchase_unit: "caja" }],
+      },
+      command: "menu ingredient update",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_ingredient_unit_weight",
+      args: { ingredient_id: PROFILE_ID, unit_weight_gr: 100 },
+      method: "PATCH",
+      path: `/v1/agent/menu/ingredients/${PROFILE_ID}/unit-weight`,
+      body: { unit_weight_gr: 100 },
+      command: "menu ingredient unit weight",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_warehouse_category_create",
+      args: { name: "Bebidas" },
+      method: "POST",
+      path: "/v1/agent/menu/warehouse-categories",
+      body: { name: "Bebidas" },
+      command: "menu warehouse category create",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_warehouse_category_update",
+      args: { category_id: PROFILE_ID, name: "Bebidas 2" },
+      method: "PATCH",
+      path: `/v1/agent/menu/warehouse-categories/${PROFILE_ID}`,
+      body: { name: "Bebidas 2" },
+      command: "menu warehouse category update",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_purchase_unit_create",
+      args: {
+        ingredient_id: PROFILE_ID,
+        purchase_unit: "caja",
+        purchase_unit_label: "Caja x12",
+        conversion_factor: 12,
+        unit_cost: 48000,
+        is_default: true,
+        is_active: true,
+        notes: "Proveedor",
+      },
+      method: "POST",
+      path: "/v1/agent/menu/purchase-units",
+      body: {
+        ingredient_id: PROFILE_ID,
+        purchase_unit: "caja",
+        purchase_unit_label: "Caja x12",
+        conversion_factor: 12,
+        unit_cost: 48000,
+        is_default: true,
+        is_active: true,
+        notes: "Proveedor",
+      },
+      command: "menu purchase unit create",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_purchase_unit_update",
+      args: {
+        purchase_unit_id: PROFILE_ID,
+        purchase_unit_label: "Caja x24",
+        conversion_factor: "24",
+        unit_cost: "50000",
+        is_default: false,
+        is_active: true,
+        notes: null,
+      },
+      method: "PUT",
+      path: `/v1/agent/menu/purchase-units/${PROFILE_ID}`,
+      body: {
+        purchase_unit_label: "Caja x24",
+        conversion_factor: "24",
+        unit_cost: "50000",
+        is_default: false,
+        is_active: true,
+        notes: null,
+      },
+      command: "menu purchase unit update",
+      scope: "warehouse:write",
+    },
+    {
+      tool: "menu_category_station_set",
+      args: { category_id: PROFILE_ID, station_id: PROFILE_ID },
+      method: "POST",
+      path: `/v1/agent/menu/stations/categories/${PROFILE_ID}`,
+      body: { station_id: PROFILE_ID },
+      command: "menu category station set",
+      scope: "warehouse:write",
+    },
+  ];
+
+  await withApiResponder(okResponder, async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const writeTools = [
+      "menu_ingredient_create",
+      "menu_ingredient_update",
+      "menu_ingredient_archive",
+      "menu_ingredient_restore",
+      "menu_ingredient_unit_weight",
+      "menu_ingredient_delete",
+      "menu_warehouse_category_create",
+      "menu_warehouse_category_update",
+      "menu_warehouse_category_archive",
+      "menu_purchase_unit_create",
+      "menu_purchase_unit_update",
+      "menu_purchase_unit_delete",
+      "menu_category_station_set",
+      "menu_category_station_delete",
+    ];
+    const destructive = new Set(["menu_ingredient_delete", "menu_purchase_unit_delete", "menu_category_station_delete"]);
+    for (const name of writeTools) {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(tool, `missing tool ${name}`);
+      assert.equal(tool.annotations?.readOnlyHint, false, `${name} readOnlyHint`);
+      assert.equal(tool.annotations?.destructiveHint, destructive.has(name), `${name} destructiveHint`);
+    }
+
+    for (const c of cases) {
+      requests.length = 0;
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.notEqual(res.isError, true, `${c.tool} failed: ${JSON.stringify(res)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      assert.equal(requests[0].method, c.method, `${c.tool} method`);
+      assert.equal(requests[0].url, c.path, `${c.tool} path`);
+      assert.deepEqual(requests[0].body, c.body, `${c.tool} body`);
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, true);
+      assert.equal(env.command, c.command);
+      assert.equal(env.method, c.method);
+      assert.equal(env.scope, c.scope);
+    }
+  });
+});
+
+test("warehouse archive/restore/delete require reason + confirm:true and support dry_run", async () => {
+  const gated = [
+    { tool: "menu_ingredient_archive", idKey: "ingredient_id", method: "PATCH", path: `/v1/agent/menu/ingredients/${PROFILE_ID}/archive`, command: "menu ingredient archive" },
+    { tool: "menu_ingredient_restore", idKey: "ingredient_id", method: "PATCH", path: `/v1/agent/menu/ingredients/${PROFILE_ID}/restore`, command: "menu ingredient restore" },
+    { tool: "menu_ingredient_delete", idKey: "ingredient_id", method: "DELETE", path: `/v1/agent/menu/ingredients/${PROFILE_ID}`, command: "menu ingredient delete" },
+    { tool: "menu_warehouse_category_archive", idKey: "category_id", method: "PATCH", path: `/v1/agent/menu/warehouse-categories/${PROFILE_ID}/archive`, command: "menu warehouse category archive" },
+    { tool: "menu_purchase_unit_delete", idKey: "purchase_unit_id", method: "DELETE", path: `/v1/agent/menu/purchase-units/${PROFILE_ID}`, command: "menu purchase unit delete" },
+    { tool: "menu_category_station_delete", idKey: "category_id", method: "DELETE", path: `/v1/agent/menu/stations/categories/${PROFILE_ID}`, command: "menu category station delete" },
+  ];
+
+  await withApiResponder(() => ({ status: 200, body: { success: true, data: { id: PROFILE_ID }, meta: { tenantId: "t1", tokenId: "tk1" } } }), async ({ client, requests }) => {
+    for (const c of gated) {
+      for (const args of [
+        { [c.idKey]: PROFILE_ID },
+        { [c.idKey]: PROFILE_ID, reason: "  ", confirm: true },
+        { [c.idKey]: PROFILE_ID, reason: "limpieza" },
+        { [c.idKey]: PROFILE_ID, reason: "limpieza", confirm: false },
+      ]) {
+        const bad = await client.callTool({ name: c.tool, arguments: args });
+        assert.equal(bad.isError, true, `${c.tool} should reject ${JSON.stringify(args)}`);
+        const err = parseResult(bad);
+        assert.equal(err.schema_version, "waro.agent.v1");
+        assert.equal(err.ok, false);
+        assert.equal(err.command, c.command);
+        assert.equal(err.error.kind, "validation");
+        assert.equal(requests.length, 0, `${c.tool} should make no API call on validation error`);
+      }
+
+      const dry = await client.callTool({ name: c.tool, arguments: { [c.idKey]: PROFILE_ID, reason: "limpieza", confirm: true, dry_run: true } });
+      assert.notEqual(dry.isError, true, `${c.tool} dry_run failed: ${JSON.stringify(dry)}`);
+      const dryOut = parseResult(dry);
+      assert.equal(dryOut.dry_run, true);
+      assert.equal(dryOut.method, c.method);
+      assert.equal(dryOut.path, c.path);
+      assert.deepEqual(dryOut.body, { reason: "limpieza" });
+      assert.equal(requests.length, 0, `${c.tool} dry_run should make no API call`);
+
+      const ok = await client.callTool({ name: c.tool, arguments: { [c.idKey]: PROFILE_ID, reason: "limpieza", confirm: true } });
+      assert.notEqual(ok.isError, true, `${c.tool} failed: ${JSON.stringify(ok)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      assert.equal(requests[0].method, c.method, `${c.tool} method`);
+      assert.equal(requests[0].url, c.path, `${c.tool} path`);
+      assert.deepEqual(requests[0].body, { reason: "limpieza" }, `${c.tool} body`);
+      const env = parseResult(ok);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, true);
+      assert.equal(env.command, c.command);
+      assert.equal(env.scope, "warehouse:write");
+      requests.length = 0;
+    }
+  });
+});
+
+test("warehouse writes validate UUIDs/required fields and dry_run returns planned body without API call", async () => {
+  await withApiResponder(() => ({ status: 200, body: { success: true, data: { id: PROFILE_ID }, meta: {} } }), async ({ client, requests }) => {
+    const invalid = [
+      ["menu_ingredient_create", {}],
+      ["menu_ingredient_create", { name: "   ", unit: "kg" }],
+      ["menu_ingredient_create", { name: "Queso" }],
+      ["menu_ingredient_create", { name: "Queso", unit: "kg", warehouse_category_id: "nope" }],
+      ["menu_ingredient_create", { name: "Queso", unit: "kg", parent_id: "bad" }],
+      ["menu_ingredient_create", { name: "Queso", unit: "kg", purchase_units: [{ purchase_unit: "  " }] }],
+      ["menu_ingredient_update", { ingredient_id: "bad", name: "Q" }],
+      ["menu_ingredient_update", { ingredient_id: PROFILE_ID, parent_id: "bad" }],
+      ["menu_ingredient_unit_weight", { ingredient_id: "bad", unit_weight_gr: 1 }],
+      ["menu_ingredient_unit_weight", { ingredient_id: PROFILE_ID }],
+      ["menu_warehouse_category_create", { name: "  " }],
+      ["menu_warehouse_category_update", { category_id: "bad", name: "Bebidas" }],
+      ["menu_warehouse_category_update", { category_id: PROFILE_ID, name: "" }],
+      ["menu_purchase_unit_create", { ingredient_id: "bad", purchase_unit: "caja", purchase_unit_label: "Caja", conversion_factor: 12 }],
+      ["menu_purchase_unit_create", { ingredient_id: PROFILE_ID, purchase_unit: "", purchase_unit_label: "Caja", conversion_factor: 12 }],
+      ["menu_purchase_unit_create", { ingredient_id: PROFILE_ID, purchase_unit: "caja", purchase_unit_label: "", conversion_factor: 12 }],
+      ["menu_purchase_unit_create", { ingredient_id: PROFILE_ID, purchase_unit: "caja", purchase_unit_label: "Caja" }],
+      ["menu_purchase_unit_update", { purchase_unit_id: "bad", notes: "x" }],
+      ["menu_purchase_unit_delete", { purchase_unit_id: "bad", reason: "limpieza", confirm: true }],
+      ["menu_category_station_set", { category_id: "bad", station_id: PROFILE_ID }],
+      ["menu_category_station_set", { category_id: PROFILE_ID, station_id: "bad" }],
+      ["menu_category_station_delete", { category_id: "bad", reason: "limpieza", confirm: true }],
+    ];
+
+    for (const [tool, args] of invalid) {
+      const res = await client.callTool({ name: tool, arguments: args });
+      assert.equal(res.isError, true, `${tool} should reject ${JSON.stringify(args)}`);
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, false);
+      assert.equal(env.command, tool.replace(/_/g, " "));
+      assert.equal(env.error.kind, "validation");
+      assert.equal(requests.length, 0, `${tool} should make no API call on validation error`);
+    }
+
+    const dryRuns = [
+      { tool: "menu_ingredient_create", args: { name: "Queso", unit: "kg", dry_run: true }, method: "POST", path: "/v1/agent/menu/ingredients", body: { name: "Queso", unit: "kg" } },
+      { tool: "menu_ingredient_update", args: { ingredient_id: PROFILE_ID, name: "Queso 2", dry_run: true }, method: "PATCH", path: `/v1/agent/menu/ingredients/${PROFILE_ID}`, body: { name: "Queso 2" } },
+      { tool: "menu_ingredient_unit_weight", args: { ingredient_id: PROFILE_ID, unit_weight_gr: null, dry_run: true }, method: "PATCH", path: `/v1/agent/menu/ingredients/${PROFILE_ID}/unit-weight`, body: { unit_weight_gr: null } },
+      { tool: "menu_warehouse_category_create", args: { name: "Bebidas", dry_run: true }, method: "POST", path: "/v1/agent/menu/warehouse-categories", body: { name: "Bebidas" } },
+      { tool: "menu_warehouse_category_update", args: { category_id: PROFILE_ID, name: "Bebidas 2", dry_run: true }, method: "PATCH", path: `/v1/agent/menu/warehouse-categories/${PROFILE_ID}`, body: { name: "Bebidas 2" } },
+      { tool: "menu_purchase_unit_create", args: { ingredient_id: PROFILE_ID, purchase_unit: "caja", purchase_unit_label: "Caja x12", conversion_factor: 12, dry_run: true }, method: "POST", path: "/v1/agent/menu/purchase-units", body: { ingredient_id: PROFILE_ID, purchase_unit: "caja", purchase_unit_label: "Caja x12", conversion_factor: 12 } },
+      { tool: "menu_purchase_unit_update", args: { purchase_unit_id: PROFILE_ID, purchase_unit_label: "Caja x24", dry_run: true }, method: "PUT", path: `/v1/agent/menu/purchase-units/${PROFILE_ID}`, body: { purchase_unit_label: "Caja x24" } },
+      { tool: "menu_category_station_set", args: { category_id: PROFILE_ID, station_id: PROFILE_ID, dry_run: true }, method: "POST", path: `/v1/agent/menu/stations/categories/${PROFILE_ID}`, body: { station_id: PROFILE_ID } },
+    ];
+
+    for (const c of dryRuns) {
+      requests.length = 0;
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.notEqual(res.isError, true, `${c.tool} dry_run failed: ${JSON.stringify(res)}`);
+      const out = parseResult(res);
+      assert.equal(out.dry_run, true);
+      assert.equal(out.method, c.method, `${c.tool} dry_run method`);
+      assert.equal(out.path, c.path, `${c.tool} dry_run path`);
+      assert.deepEqual(out.body, c.body, `${c.tool} dry_run body`);
+      assert.equal(requests.length, 0, `${c.tool} dry_run should make no API call`);
+    }
+
+    const badFields = await client.callTool({ name: "menu_ingredient_create", arguments: { name: "Queso", unit: "kg", fields: "id,bogus", dry_run: true } });
+    assert.equal(badFields.isError, true);
+    const fieldsEnv = parseResult(badFields);
+    assert.equal(fieldsEnv.error.kind, "validation");
+    assert.match(fieldsEnv.error.message, /unknown field 'bogus'/);
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("warehouse writes map 403 scope, 409 conflicts, 422 and quota to readable envelopes", async () => {
+  const cases = [
+    {
+      status: 403,
+      body: { error: true, message: "API key no tiene el permiso requerido: warehouse:write" },
+      tool: "menu_ingredient_create",
+      args: { name: "Queso", unit: "kg" },
+      kind: "api",
+      pattern: /Insufficient scope: API key no tiene el permiso requerido: warehouse:write/,
+    },
+    {
+      status: 409,
+      body: { detail: "Ingredient is already archived" },
+      tool: "menu_ingredient_archive",
+      args: { ingredient_id: PROFILE_ID, reason: "limpieza", confirm: true },
+      kind: "api",
+      pattern: /Conflict: Ingredient is already archived/,
+    },
+    {
+      status: 422,
+      body: { detail: [{ loc: ["body", "unit"], msg: "Invalid unit", type: "value_error" }] },
+      tool: "menu_ingredient_create",
+      args: { name: "Queso", unit: "kg" },
+      kind: "validation",
+      pattern: /Invalid request: body\.unit: Invalid unit/,
+    },
+    {
+      status: 429,
+      body: { error: true, message: "Límite del plan alcanzado", details: { code: "quota_exceeded", resource: "tenant_ingredients" } },
+      tool: "menu_ingredient_create",
+      args: { name: "Queso", unit: "kg" },
+      kind: "api",
+      pattern: /Plan quota exceeded: Límite del plan alcanzado \(tenant_ingredients\)/,
+    },
+  ];
+
+  for (const c of cases) {
+    await withApiResponder(() => ({ status: c.status, body: c.body }), async ({ client, requests }) => {
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.equal(res.isError, true, `HTTP ${c.status} should surface as isError`);
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, false);
+      assert.equal(env.command, c.tool.replace(/_/g, " "));
+      assert.equal(env.error.kind, c.kind, `HTTP ${c.status} kind`);
+      assert.match(env.error.message, c.pattern);
+      assert.equal(requests.length, 1);
+    });
+  }
 });

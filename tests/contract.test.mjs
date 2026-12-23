@@ -229,10 +229,51 @@ test("agent menu CRUD contracts use menu:read/menu:write scopes and exact paths"
   }
 
   const menuContracts = CONTRACTS.filter((c) => c.path.startsWith("/v1/agent/menu/"));
-  assert.equal(menuContracts.length, 35);
+  assert.equal(menuContracts.length, 49);
   for (const contract of menuContracts) {
     assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${contract.command} topLevelKeys`);
   }
+});
+
+test("warehouse CRUD and category-station write contracts use warehouse:write and exact paths", () => {
+  const expected = [
+    { command: "menu ingredient create", method: "POST", path: "/v1/agent/menu/ingredients", fields: ["id", "name", "unit", "type", "category", "is_resale", "unit_weight_gr"] },
+    { command: "menu ingredient update", method: "PATCH", path: "/v1/agent/menu/ingredients/{ingredient_id}", fields: ["id", "name", "unit", "category", "warehouse_category_id", "unit_weight_unit"] },
+    { command: "menu ingredient archive", method: "PATCH", path: "/v1/agent/menu/ingredients/{ingredient_id}/archive", fields: ["archived", "removed"] },
+    { command: "menu ingredient restore", method: "PATCH", path: "/v1/agent/menu/ingredients/{ingredient_id}/restore", fields: ["restored"] },
+    { command: "menu ingredient unit weight", method: "PATCH", path: "/v1/agent/menu/ingredients/{ingredient_id}/unit-weight", fields: ["ingredient_id", "unit_weight_gr"] },
+    { command: "menu ingredient delete", method: "DELETE", path: "/v1/agent/menu/ingredients/{ingredient_id}", fields: ["deleted_id", "resale_products_deactivated"] },
+    { command: "menu warehouse category create", method: "POST", path: "/v1/agent/menu/warehouse-categories", fields: ["id", "name", "scope", "is_active", "can_manage"] },
+    { command: "menu warehouse category update", method: "PATCH", path: "/v1/agent/menu/warehouse-categories/{category_id}", fields: ["id", "name", "scope", "is_active", "can_manage"] },
+    { command: "menu warehouse category archive", method: "PATCH", path: "/v1/agent/menu/warehouse-categories/{category_id}/archive", fields: ["id", "name", "is_active"] },
+    { command: "menu purchase unit create", method: "POST", path: "/v1/agent/menu/purchase-units", fields: ["id", "ingredient_id", "purchase_unit", "purchase_unit_label", "conversion_factor", "unit_cost", "is_default", "is_active"] },
+    { command: "menu purchase unit update", method: "PUT", path: "/v1/agent/menu/purchase-units/{purchase_unit_id}", fields: ["id", "ingredient_id", "purchase_unit", "purchase_unit_label", "conversion_factor", "unit_cost"] },
+    { command: "menu purchase unit delete", method: "DELETE", path: "/v1/agent/menu/purchase-units/{purchase_unit_id}", fields: ["message"] },
+    { command: "menu category station set", method: "POST", path: "/v1/agent/menu/stations/categories/{category_id}", fields: ["category_id", "station_id", "tenant_id"] },
+    { command: "menu category station delete", method: "DELETE", path: "/v1/agent/menu/stations/categories/{category_id}", fields: ["message"] },
+  ];
+
+  for (const item of expected) {
+    const contract = contractFor(item.command);
+    assert.ok(contract, `missing contract ${item.command}`);
+    assert.equal(contract.method, item.method, `${item.command} method`);
+    assert.equal(contract.path, item.path, `${item.command} path`);
+    assert.equal(contract.scope, "warehouse:write", `${item.command} scope`);
+    assert.equal(contract.shape, "data_object", `${item.command} shape`);
+    assert.equal(contract.rowPath, "data", `${item.command} rowPath`);
+    assert.equal(contract.paginates, false, `${item.command} paginates`);
+    assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${item.command} topLevelKeys`);
+    assert.ok(contract.defaultFields.length > 0, `${item.command} defaultFields`);
+    assert.equal(contract.defaultFields.every((f) => contract.fields.includes(f)), true, `${item.command} defaultFields subset`);
+    for (const field of item.fields) {
+      assert.ok(contract.fields.includes(field), `${item.command} missing field ${field}`);
+    }
+  }
+
+  // The merged API exposes category-station set/clear via POST and delete with reason via DELETE.
+  assert.equal(contractFor("menu category station set").path, contractFor("menu category station delete").path);
+  assert.equal(contractFor("menu category station set").method, "POST");
+  assert.equal(contractFor("menu category station delete").method, "DELETE");
 });
 
 test("agent menu read contracts cover list filters and get/stats tools", () => {

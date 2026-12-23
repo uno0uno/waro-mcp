@@ -36,11 +36,15 @@ export class WaroClient {
     return this.send("PUT", path, body);
   }
 
+  async patch(path: string, body: unknown): Promise<unknown> {
+    return this.send("PATCH", path, body);
+  }
+
   async delete(path: string, body: unknown): Promise<unknown> {
     return this.send("DELETE", path, body);
   }
 
-  private async send(method: "POST" | "PUT" | "DELETE", path: string, body: unknown): Promise<unknown> {
+  private async send(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown): Promise<unknown> {
     const url = `${this.config.apiUrl}${path}`;
     let resp: Response;
     try {
