@@ -229,7 +229,7 @@ test("agent menu CRUD contracts use menu:read/menu:write scopes and exact paths"
   }
 
   const menuContracts = CONTRACTS.filter((c) => c.path.startsWith("/v1/agent/menu/"));
-  assert.equal(menuContracts.length, 23);
+  assert.equal(menuContracts.length, 35);
   for (const contract of menuContracts) {
     assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${contract.command} topLevelKeys`);
   }
@@ -277,4 +277,50 @@ test("agent menu read contracts cover list filters and get/stats tools", () => {
   for (const key of ["archived", "deleted", "message"]) {
     assert.equal(contractFor("menu modifiers").fields.includes(key), false, `menu modifiers should not allow ${key}`);
   }
+});
+
+test("support catalog read and product image/convert contracts use confirmed API paths and scopes", () => {
+  const expected = [
+    { command: "menu stations list", method: "GET", path: "/v1/agent/menu/stations", scope: "menu:read", shape: "data_rows", paginates: false, fields: ["id", "name", "kitchen_name"] },
+    { command: "menu category station list", method: "GET", path: "/v1/agent/menu/stations/categories", scope: "menu:read", shape: "data_rows", paginates: false, fields: ["category_id", "category_name", "station_id", "station_name"] },
+    { command: "menu tax config get", method: "GET", path: "/v1/agent/menu/tax-config", scope: "menu:read", shape: "data_object", paginates: false, fields: ["inc_applicable", "inc_rate", "iva_applicable", "iva_rate", "tax_lines"] },
+    { command: "menu ingredients list", method: "GET", path: "/v1/agent/menu/ingredients", scope: "menu:read", shape: "data_rows", paginates: true, fields: ["id", "name", "unit", "type", "category", "is_resale", "unit_weight_gr"] },
+    { command: "menu ingredient get", method: "GET", path: "/v1/agent/menu/ingredients/{ingredient_id}", scope: "menu:read", shape: "data_object", paginates: false, fields: ["id", "name", "unit", "type", "category", "is_resale", "is_active"] },
+    { command: "menu ingredient match", method: "GET", path: "/v1/agent/menu/ingredients/match", scope: "menu:read", shape: "data_object", paginates: false, fields: ["id", "name", "unit", "type", "unit_weight_gr", "score"] },
+    { command: "menu ingredient variants", method: "GET", path: "/v1/agent/menu/ingredients/{ingredient_id}/variants", scope: "menu:read", shape: "data_rows", paginates: false, fields: ["id", "name", "unit", "category", "type"] },
+    { command: "menu warehouse categories list", method: "GET", path: "/v1/agent/menu/warehouse-categories", scope: "warehouse:read", shape: "data_rows", paginates: false, fields: ["id", "name", "scope", "is_active", "ingredient_count"] },
+    { command: "menu purchase units by ingredient", method: "GET", path: "/v1/agent/menu/purchase-units/by-ingredient/{ingredient_id}", scope: "warehouse:read", shape: "data_rows", paginates: false, fields: ["id", "purchase_unit", "purchase_unit_label", "conversion_factor", "is_default"] },
+    { command: "menu incomplete resale list", method: "GET", path: "/v1/agent/menu/incomplete-resale", scope: "warehouse:read", shape: "data_rows", paginates: false, fields: ["id", "name", "unit", "needs_product"] },
+    { command: "menu product set image", method: "POST", path: "/v1/agent/menu/products/upload-image", scope: "menu:write", shape: "data_object", paginates: false, fields: ["url"] },
+    { command: "menu product convert to resale", method: "PUT", path: "/v1/agent/menu/products/{product_id}", scope: "warehouse:write+menu:write", shape: "data_object", paginates: false, fields: ["id", "name", "is_resale", "ingredients", "resale_ingredient_id"] },
+  ];
+
+  for (const item of expected) {
+    const contract = contractFor(item.command);
+    assert.ok(contract, `missing contract ${item.command}`);
+    assert.equal(contract.method, item.method, `${item.command} method`);
+    assert.equal(contract.path, item.path, `${item.command} path`);
+    assert.equal(contract.scope, item.scope, `${item.command} scope`);
+    assert.equal(contract.shape, item.shape, `${item.command} shape`);
+    assert.equal(contract.rowPath, "data", `${item.command} rowPath`);
+    assert.equal(contract.paginates, item.paginates, `${item.command} paginates`);
+    assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${item.command} topLevelKeys`);
+    for (const field of item.fields) {
+      assert.ok(contract.fields.includes(field), `${item.command} missing field ${field}`);
+    }
+    assert.ok(contract.defaultFields.length > 0, `${item.command} defaultFields`);
+    assert.equal(contract.defaultFields.every((f) => contract.fields.includes(f)), true, `${item.command} defaultFields subset of fields`);
+  }
+
+  // Ingredient reads use menu:read per the merged API (warehouse:read is rejected there);
+  // warehouse categories/purchase-units/incomplete-resale accept warehouse:read (and menu:read).
+  for (const command of ["menu ingredients list", "menu ingredient get", "menu ingredient match", "menu ingredient variants"]) {
+    assert.equal(contractFor(command).scope, "menu:read", `${command} scope`);
+  }
+  for (const command of ["menu warehouse categories list", "menu purchase units by ingredient", "menu incomplete resale list"]) {
+    assert.equal(contractFor(command).scope, "warehouse:read", `${command} scope`);
+  }
+  assert.deepEqual(contractFor("menu product set image").defaultFields, ["url"]);
+  assert.match(contractFor("menu product convert to resale").description, /menu\/ingredients/);
+  assert.match(contractFor("menu product convert to resale").description, /menu\/products\/\{product_id\}/);
 });

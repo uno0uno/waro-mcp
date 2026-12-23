@@ -81,7 +81,7 @@ Legacy (MCP_AUTH_TOKEN solo si el servidor lo exige, no es el waro_sk):
 
 Default `WARO_API_URL` is `https://api.warocol.com` — override via `WARO_API_URL` env or profile `api_url` in `~/.waro/config.toml`. Supports `WARO_PROFILE` (same as `waro-cli/src/config.rs:28`).
 
-## Tools (55)
+## Tools (67)
 
 Base: `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_menu|food_cost|alerts|data_quality|cohort|waros|rfm|churn_risk`, `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`.
 
@@ -94,9 +94,17 @@ Agent menu reads (`menu:read` scope): `menu_categories_list`, `menu_check_name`,
 
 Agent menu writes (`menu:write` scope): `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`.
 
+Support catalog reads (`menu:read` / `warehouse:read` scopes, agent GET endpoints):
+- `menu_stations_list`, `menu_category_station_list`, `menu_tax_config_get`, `menu_ingredients_list` (`page`, `limit`, `search`, `category`, `type`, `is_resale`, `show_archived`, `unit`), `menu_ingredient_get`, `menu_ingredient_match` (`name`, `threshold`), `menu_ingredient_variants` use `menu:read` (per merged API; ingredient reads reject `warehouse:read`).
+- `menu_warehouse_categories_list` (`search`, `limit`, `include_archived`), `menu_purchase_units_by_ingredient` (`active_only`), `menu_incomplete_resale_list` use `warehouse:read` (the API also accepts `menu:read` for these three).
+
+Product image and resale conversion writes (`menu:write` scope):
+- `menu_product_set_image`: accepts only `source_url` (public https URL); rejects `data:` URIs/base64 with a validation error before any API call; calls `POST /v1/agent/menu/products/upload-image` and returns the permanent R2 URL in `data.url` / `rows[0].url`.
+- `menu_product_convert_to_resale`: the API has no single agent conversion endpoint, so the tool composes `POST /v1/agent/menu/ingredients` (`warehouse:write` scope + ABASTECIMIENTO plan) then `PUT /v1/agent/menu/products/{product_id}` (`menu:write`). It first reads the product to reuse its name/category and enforce the conversion guardrails (not already resale, not combo/open-priced, no recipe/ingredients/modifier groups). `dry_run:true` returns `{dry_run:true, method, path, body, calls, requires_scopes}` without calling the API; `calls` lists both writes. If the product update fails, it attempts to roll back the created ingredient with `DELETE /v1/agent/menu/ingredients/{id}` + `reason`; if cleanup also fails, the error reports the orphan ingredient id.
+
 All tools return `waro.agent.v1` envelope; errors set `isError:true`. `suppliers_list` strips `access_token` and masks phones. Customer tools keep their existing output by default; pass `include_contact:false` to mask customer phones.
 
-Menu CRUD writes require a `menu:write` key (a read-only token gets a readable 403 `Insufficient scope` envelope; 409 dependents, 429 plan quota and 422 validation are also mapped readably). Deletes require `reason` + `confirm:true` (validated before any API call; `waro.agent.v1` validation error otherwise). Create/update accept `dry_run:true` to return `{dry_run:true, method, path, body}` without calling the API. Tool annotations set `readOnlyHint:false` on every write and `destructiveHint:true` on deletes; deletes only send `{reason}` to the API (`confirm` is an MCP safety gate).
+Menu CRUD writes require a `menu:write` key (a read-only token gets a readable 403 `Insufficient scope` envelope; 409 dependents, 429 plan quota and 422 validation are also mapped readably). Deletes require `reason` + `confirm:true` (validated before any API call; `waro.agent.v1` validation error otherwise). Create/update accept `dry_run:true` to return `{dry_run:true, method, path, body}` without calling the API. `menu_product_set_image` and `menu_product_convert_to_resale` also support `dry_run:true`; the conversion additionally requires a token with both `menu:write` and `warehouse:write` scopes. Tool annotations set `readOnlyHint:false` on every write and `destructiveHint:true` on deletes; deletes only send `{reason}` to the API (`confirm` is an MCP safety gate).
 
 ## Publish
 

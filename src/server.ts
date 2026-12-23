@@ -295,7 +295,7 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   }
 
   server.registerTool("waro_ping", { description: "Health check — returns ok.", inputSchema: z.object({}) }, async () => ({
-    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 55 tools available" }) }],
+    content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 67 tools available" }) }],
   }));
 
   const salesList = requireContract("sales list");
@@ -859,6 +859,226 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
     const body = { reason: (a.reason ?? "").trim() };
     if (a.dry_run) return dryRunResult(menuRecipeBaseDelete.method, path, body);
     return callWithAgent(menuRecipeBaseDelete, body, a.fields, { path });
+  });
+
+  const menuStationsList = requireContract("menu stations list");
+  server.registerTool("menu_stations_list", { description: menuStationsList.description, inputSchema: z.object({ fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuStationsList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: menuStationsList.path }, null, 2) }] };
+    }
+    return callWithAgent(menuStationsList, {}, a.fields);
+  });
+
+  const menuCategoryStationList = requireContract("menu category station list");
+  server.registerTool("menu_category_station_list", { description: menuCategoryStationList.description, inputSchema: z.object({ fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuCategoryStationList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: menuCategoryStationList.path }, null, 2) }] };
+    }
+    return callWithAgent(menuCategoryStationList, {}, a.fields);
+  });
+
+  const menuTaxConfigGet = requireContract("menu tax config get");
+  server.registerTool("menu_tax_config_get", { description: menuTaxConfigGet.description, inputSchema: z.object({ fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuTaxConfigGet, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: menuTaxConfigGet.path }, null, 2) }] };
+    }
+    return callWithAgent(menuTaxConfigGet, {}, a.fields);
+  });
+
+  const menuIngredientsList = requireContract("menu ingredients list");
+  server.registerTool("menu_ingredients_list", { description: menuIngredientsList.description, inputSchema: z.object({ page: z.number().int().min(1).default(1).describe("Page number"), limit: z.number().int().min(1).max(250).default(50).describe("Items per page 1-250"), search: z.string().optional().describe("Search by name or description"), category: z.string().optional().describe("Filter by ingredient category"), type: z.enum(["food","service","supply"]).optional().describe("Filter by ingredient type"), is_resale: z.boolean().optional().describe("Filter resale ingredients"), show_archived: z.boolean().optional().describe("When true, return archived ingredients"), unit: z.string().optional().describe("Filter by unit of measure"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const query = queryParams({ page: a.page, limit: a.limit, search: a.search, category: a.category, type: a.type, is_resale: a.is_resale, show_archived: a.show_archived, unit: a.unit });
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuIngredientsList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(menuIngredientsList.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuIngredientsList, {}, a.fields, { query });
+  });
+
+  const menuIngredientMatch = requireContract("menu ingredient match");
+  server.registerTool("menu_ingredient_match", { description: menuIngredientMatch.description, inputSchema: z.object({ name: z.string().describe("Ingredient name to match"), threshold: z.number().min(0.1).max(1).default(0.35).describe("Minimum pg_trgm similarity 0.1-1.0"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const nameError = requireNonEmpty(menuIngredientMatch, "name", a.name);
+    if (nameError) return nameError;
+    const query = { name: a.name.trim(), threshold: String(a.threshold) };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuIngredientMatch, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(menuIngredientMatch.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuIngredientMatch, {}, a.fields, { query });
+  });
+
+  const menuIngredientGet = requireContract("menu ingredient get");
+  server.registerTool("menu_ingredient_get", { description: menuIngredientGet.description, inputSchema: z.object({ ingredient_id: z.string().describe("Ingredient UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuIngredientGet, "ingredient-id", a.ingredient_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/ingredients/${a.ingredient_id}`;
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuIngredientGet, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path }, null, 2) }] };
+    }
+    return callWithAgent(menuIngredientGet, {}, a.fields, { path });
+  });
+
+  const menuIngredientVariants = requireContract("menu ingredient variants");
+  server.registerTool("menu_ingredient_variants", { description: menuIngredientVariants.description, inputSchema: z.object({ ingredient_id: z.string().describe("Base ingredient UUID"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuIngredientVariants, "ingredient-id", a.ingredient_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/ingredients/${a.ingredient_id}/variants`;
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuIngredientVariants, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path }, null, 2) }] };
+    }
+    return callWithAgent(menuIngredientVariants, {}, a.fields, { path });
+  });
+
+  const menuWarehouseCategoriesList = requireContract("menu warehouse categories list");
+  server.registerTool("menu_warehouse_categories_list", { description: menuWarehouseCategoriesList.description, inputSchema: z.object({ search: z.string().optional().describe("Filter by normalized category name"), limit: z.number().int().min(1).max(250).default(100).describe("Max results 1-250"), include_archived: z.boolean().default(false).describe("Include archived categories"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const query = queryParams({ search: a.search, limit: a.limit, include_archived: a.include_archived });
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuWarehouseCategoriesList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(menuWarehouseCategoriesList.path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuWarehouseCategoriesList, {}, a.fields, { query });
+  });
+
+  const menuPurchaseUnitsByIngredient = requireContract("menu purchase units by ingredient");
+  server.registerTool("menu_purchase_units_by_ingredient", { description: menuPurchaseUnitsByIngredient.description, inputSchema: z.object({ ingredient_id: z.string().describe("Ingredient UUID"), active_only: z.boolean().default(true).describe("Only active purchase units (default true)"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuPurchaseUnitsByIngredient, "ingredient-id", a.ingredient_id);
+    if (idError) return idError;
+    const path = `/v1/agent/menu/purchase-units/by-ingredient/${a.ingredient_id}`;
+    const query = { active_only: String(a.active_only) };
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuPurchaseUnitsByIngredient, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: withQuery(path, query) }, null, 2) }] };
+    }
+    return callWithAgent(menuPurchaseUnitsByIngredient, {}, a.fields, { path, query });
+  });
+
+  const menuIncompleteResaleList = requireContract("menu incomplete resale list");
+  server.registerTool("menu_incomplete_resale_list", { description: menuIncompleteResaleList.description, inputSchema: z.object({ fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: READ_ONLY_ANNOTATIONS }, async (a) => {
+    if (a.dry_run) {
+      const fieldsError = fieldsValidationError(menuIncompleteResaleList, a.fields);
+      if (fieldsError) return fieldsError;
+      return { content: [{ type: "text" as const, text: JSON.stringify({ dry_run: true, method: "GET", path: menuIncompleteResaleList.path }, null, 2) }] };
+    }
+    return callWithAgent(menuIncompleteResaleList, {}, a.fields);
+  });
+
+  const menuProductSetImage = requireContract("menu product set image");
+  server.registerTool("menu_product_set_image", { description: menuProductSetImage.description, inputSchema: z.object({ source_url: z.string().url().describe("Public https URL of a JPEG/PNG/WebP image (max 5MB); source_url only, no base64/multipart"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const sourceUrl = a.source_url.trim();
+    if (/^data:/i.test(sourceUrl) || /;base64,/i.test(sourceUrl)) {
+      return errorResult(menuProductSetImage, "source_url must be a public https URL; data: URIs and base64 are not supported", "validation");
+    }
+    const fieldsError = fieldsValidationError(menuProductSetImage, a.fields);
+    if (fieldsError) return fieldsError;
+    const body = { source_url: sourceUrl };
+    if (a.dry_run) return dryRunResult(menuProductSetImage.method, menuProductSetImage.path, body);
+    return callWithAgent(menuProductSetImage, body, a.fields);
+  });
+
+  const menuProductConvertToResale = requireContract("menu product convert to resale");
+  server.registerTool("menu_product_convert_to_resale", { description: menuProductConvertToResale.description, inputSchema: z.object({ product_id: z.string().describe("Product UUID"), resale_unit_weight_gr: z.number().positive().describe("Weight/volume per und for the linked resale ingredient (>0)"), resale_unit_weight_unit: z.enum(["gr","ml"]).default("gr").describe("Unit for resale_unit_weight_gr"), resale_ingredient_type: z.enum(["food","supply"]).default("food").describe("Type for the auto-created resale ingredient"), resale_ingredient_category: z.string().max(255).optional().describe("Ingredient category label; defaults to product category or Reventa"), fields: z.string().optional(), dry_run: z.boolean().optional() }), annotations: WRITE_ANNOTATIONS }, async (a) => {
+    const idError = validateUuidArg(menuProductConvertToResale, "product-id", a.product_id);
+    if (idError) return idError;
+    const fieldsError = fieldsValidationError(menuProductConvertToResale, a.fields);
+    if (fieldsError) return fieldsError;
+    const trimmedCategory = typeof a.resale_ingredient_category === "string" ? a.resale_ingredient_category.trim() : "";
+    const ingredientDraft: Record<string, unknown> = {
+      name: "<product name>",
+      unit: "und",
+      type: a.resale_ingredient_type,
+      ...(trimmedCategory ? { category: trimmedCategory } : {}),
+      is_resale: true,
+      unit_weight_gr: a.resale_unit_weight_gr,
+      unit_weight_unit: a.resale_unit_weight_unit,
+      purchase_units: [{ purchase_unit: "und", is_default: true }],
+    };
+    const productPath = `/v1/agent/menu/products/${a.product_id}`;
+    const productDraftBody = { is_resale: true, allow_modifiers: false, ingredients: [{ ingredient_id: "<ingredient_id from step 1>", quantity: 1, unit: "und" }] };
+    if (a.dry_run) {
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({
+          dry_run: true,
+          method: "POST",
+          path: "/v1/agent/menu/ingredients",
+          body: ingredientDraft,
+          calls: [
+            { method: "POST", path: "/v1/agent/menu/ingredients", body: ingredientDraft },
+            { method: "PUT", path: productPath, body: productDraftBody },
+          ],
+          requires_scopes: ["warehouse:write", "menu:write"],
+        }, null, 2) }],
+      };
+    }
+    try {
+      const client = getClient();
+      const productResp = await client.get(productPath) as Record<string, unknown>;
+      const product = (productResp?.["data"] ?? null) as Record<string, unknown> | null;
+      if (!product || typeof product !== "object" || typeof product["id"] !== "string" || typeof product["name"] !== "string" || product["name"].trim() === "") {
+        return errorResult(menuProductConvertToResale, "Could not load product for conversion", "api");
+      }
+      if (product["is_resale"] === true) return errorResult(menuProductConvertToResale, "Product is already resale (is_resale=true)", "validation");
+      if (product["open_priced"] === true) return errorResult(menuProductConvertToResale, "Open-priced products cannot be converted to resale", "validation");
+      if (product["is_combo"] === true) return errorResult(menuProductConvertToResale, "Combos cannot be converted to resale", "validation");
+      const hasRecipeBases = (Array.isArray(product["recipe_bases"]) && product["recipe_bases"].length > 0)
+        || (Array.isArray(product["recipe_base_ids"]) && product["recipe_base_ids"].length > 0);
+      const hasIngredients = Array.isArray(product["ingredients"]) && product["ingredients"].length > 0;
+      if (hasRecipeBases || hasIngredients || product["product_base_type_id"]) {
+        return errorResult(menuProductConvertToResale, "Product has ingredients or recipe bases; remove them before converting to resale", "validation");
+      }
+      const hasModifierGroups = Array.isArray(product["modifier_groups"]) && product["modifier_groups"].length > 0;
+      if (hasModifierGroups) return errorResult(menuProductConvertToResale, "Remove assigned modifier groups before converting to resale", "validation");
+      const productCategory = typeof product["category_name"] === "string" ? product["category_name"].trim() : "";
+      const ingredientBody = { ...ingredientDraft, name: product["name"].trim(), category: trimmedCategory || productCategory || "Reventa" };
+      let ingredientResp: Record<string, unknown>;
+      try {
+        ingredientResp = await client.post("/v1/agent/menu/ingredients", ingredientBody) as Record<string, unknown>;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        return errorResult(menuProductConvertToResale, `Ingredient creation failed: ${msg}`, errorKind(msg));
+      }
+      const created = (ingredientResp?.["data"] ?? null) as Record<string, unknown> | null;
+      const ingredientId = created && typeof created["id"] === "string" ? created["id"] : "";
+      if (!ingredientId) return errorResult(menuProductConvertToResale, "Ingredient creation returned no id; conversion aborted", "api");
+      const updateBody = { is_resale: true, allow_modifiers: false, ingredients: [{ ingredient_id: ingredientId, quantity: 1, unit: "und" }] };
+      let updateResp: Record<string, unknown>;
+      try {
+        updateResp = await client.put(productPath, updateBody) as Record<string, unknown>;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        let rollbackNote: string;
+        try {
+          await client.delete(`/v1/agent/menu/ingredients/${ingredientId}`, { reason: `rollback: convert product ${a.product_id} to resale failed` });
+          rollbackNote = `created ingredient ${ingredientId} was rolled back`;
+        } catch (cleanupErr) {
+          const cleanupMsg = cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
+          rollbackNote = `orphan ingredient ${ingredientId} remains; cleanup failed: ${cleanupMsg}`;
+        }
+        return errorResult(menuProductConvertToResale, `Product update failed: ${msg}; ${rollbackNote}`, errorKind(msg));
+      }
+      const updateData = (updateResp?.["data"] ?? null) as Record<string, unknown> | null;
+      const enriched = updateData && typeof updateData === "object"
+        ? { ...updateResp, data: { ...updateData, resale_ingredient_id: ingredientId } }
+        : updateResp;
+      const envelope = toAgentJson(menuProductConvertToResale, enriched, a.fields);
+      return { content: [{ type: "text" as const, text: JSON.stringify(envelope, null, 2) }] };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return errorResult(menuProductConvertToResale, msg, errorKind(msg));
+    }
   });
 
   server.registerTool("waro_schema", { description: "Introspect Waro API contracts — list all tools/contracts or detail one.", inputSchema: z.object({ command: z.string().optional().describe("e.g. sales list") }) }, async (a) => {

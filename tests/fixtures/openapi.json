@@ -457,6 +457,88 @@
     "operationId": "agent_check_name_v1_agent_menu_check_name_get",
     "summary": "Check menu entity name availability"
    }
+  },
+  "/v1/agent/menu/stations": {
+   "get": {
+    "operationId": "agent_list_stations_v1_agent_menu_stations_get",
+    "summary": "List kitchen stations"
+   }
+  },
+  "/v1/agent/menu/stations/categories": {
+   "get": {
+    "operationId": "agent_list_category_stations_v1_agent_menu_stations_categories_get",
+    "summary": "List category to station mappings"
+   }
+  },
+  "/v1/agent/menu/tax-config": {
+   "get": {
+    "operationId": "agent_get_tax_config_v1_agent_menu_tax_config_get",
+    "summary": "Get tenant tax configuration"
+   }
+  },
+  "/v1/agent/menu/ingredients": {
+   "get": {
+    "operationId": "agent_list_ingredients_v1_agent_menu_ingredients_get",
+    "summary": "List warehouse ingredients"
+   },
+   "post": {
+    "operationId": "agent_create_ingredient_v1_agent_menu_ingredients_post",
+    "summary": "Create a tenant ingredient"
+   }
+  },
+  "/v1/agent/menu/ingredients/match": {
+   "get": {
+    "operationId": "agent_match_ingredient_v1_agent_menu_ingredients_match_get",
+    "summary": "Match an ingredient by name"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}": {
+   "get": {
+    "operationId": "agent_get_ingredient_v1_agent_menu_ingredients__ingredient_id__get",
+    "summary": "Get a warehouse ingredient"
+   },
+   "patch": {
+    "operationId": "agent_update_ingredient_v1_agent_menu_ingredients__ingredient_id__patch",
+    "summary": "Update a tenant ingredient"
+   },
+   "delete": {
+    "operationId": "agent_delete_ingredient_v1_agent_menu_ingredients__ingredient_id__delete",
+    "summary": "Delete a tenant ingredient"
+   }
+  },
+  "/v1/agent/menu/ingredients/{ingredient_id}/variants": {
+   "get": {
+    "operationId": "agent_list_ingredient_variants_v1_agent_menu_ingredients__ingredient_id__variants_get",
+    "summary": "List variants of a base ingredient"
+   }
+  },
+  "/v1/agent/menu/warehouse-categories": {
+   "get": {
+    "operationId": "agent_list_warehouse_categories_v1_agent_menu_warehouse_categories_get",
+    "summary": "List warehouse categories"
+   },
+   "post": {
+    "operationId": "agent_create_warehouse_category_v1_agent_menu_warehouse_categories_post",
+    "summary": "Create a warehouse category"
+   }
+  },
+  "/v1/agent/menu/purchase-units/by-ingredient/{ingredient_id}": {
+   "get": {
+    "operationId": "agent_get_purchase_units_by_ingredient_v1_agent_menu_purchase_units_by_ingredient__ingredient_id__get",
+    "summary": "List purchase units by ingredient"
+   }
+  },
+  "/v1/agent/menu/incomplete-resale": {
+   "get": {
+    "operationId": "agent_list_incomplete_resale_v1_agent_menu_incomplete_resale_get",
+    "summary": "List incomplete resale ingredients"
+   }
+  },
+  "/v1/agent/menu/products/upload-image": {
+   "post": {
+    "operationId": "agent_upload_product_image_v1_agent_menu_products_upload_image_post",
+    "summary": "Upload a product image from a source URL"
+   }
   }
  }
 }
