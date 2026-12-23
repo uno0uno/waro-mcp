@@ -80,9 +80,13 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   });
 
   const salesMetrics = requireContract("sales metrics");
-  server.registerTool("sales_metrics", { description: salesMetrics.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), group_by: z.enum(["date","weekday","hour","product","payment","ticket"]).optional(), timezone: z.string().default("America/Bogota"), limit: z.number().min(1).max(100).default(20), sort_by: z.enum(["quantity","revenue"]).default("quantity"), ranges: z.string().optional(), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
+  server.registerTool("sales_metrics", { description: salesMetrics.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), group_by: z.enum(["date","weekday","hour","product","payment","ticket"]).optional(), timezone: z.string().default("America/Bogota"), limit: z.number().min(1).max(100).default(20), sort_by: z.enum(["quantity","revenue"]).default("quantity"), ranges: z.array(z.number()).optional().describe("Custom ticket price ranges; only valid with group_by='ticket' (e.g. [0,15000,25000,40000,60000,100000,999999999])"), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_date_to) validateDate("compare-date-to", a.compare_date_to);
+    if (a.ranges && a.group_by !== "ticket") {
+      const err = toAgentError(salesMetrics.command, "ranges is only valid when group_by='ticket'", "validation");
+      return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
+    }
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(salesMetrics, a.fields);
       if (fieldsError) return fieldsError;

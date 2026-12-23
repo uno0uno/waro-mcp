@@ -1,5 +1,30 @@
 import type { WaroConfig } from "./config.js";
 
+function formatDetail(detail: unknown): string {
+  if (detail == null) return "";
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (item && typeof item === "object") {
+          const d = item as Record<string, unknown>;
+          const loc = Array.isArray(d.loc) ? d.loc.join(".") : typeof d.loc === "string" ? d.loc : "";
+          const msg = typeof d.msg === "string" ? d.msg : typeof d.message === "string" ? d.message : JSON.stringify(item);
+          return loc ? `${loc}: ${msg}` : msg;
+        }
+        return String(item);
+      })
+      .join("; ");
+  }
+  if (typeof detail === "object") {
+    const d = detail as Record<string, unknown>;
+    if (typeof d.message === "string") return d.message;
+    if (typeof d.msg === "string") return d.msg;
+    return JSON.stringify(detail);
+  }
+  return String(detail);
+}
+
 export class WaroClient {
   constructor(private config: WaroConfig) {}
 
@@ -32,7 +57,7 @@ export class WaroClient {
   private async handleResponse(resp: Response): Promise<unknown> {
     const json = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
     if (!resp.ok) {
-      const detail = (json["detail"] as string) ?? (json["message"] as string) ?? "";
+      const detail = formatDetail(json["detail"] ?? json["message"] ?? "");
       switch (resp.status) {
         case 401: throw new Error("Invalid API key. Check WARO_API_KEY.");
         case 403: throw new Error(detail ? `Insufficient scope: ${detail}` : "Insufficient scope. Requires higher-privilege key.");

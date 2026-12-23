@@ -1,0 +1,39 @@
+issue: 19
+title: "fix(mcp): sales_metrics ranges as number[] for ticket grouping + readable 422 detail"
+repo: waro-mcp
+repo_remote: uno0uno/waro-mcp
+cwd: /Users/saifer/Documents/ANDERSON/WEBS/WORKTREES/wr-19-fix-ranges-422-waro-mcp
+stack: node
+branch: wr-19-fix-ranges-422
+worktree: /Users/saifer/Documents/ANDERSON/WEBS/WORKTREES/wr-19-fix-ranges-422-waro-mcp
+paths:
+  - src/server.ts
+  - src/client.ts
+  - tests/server.test.mjs
+  - tests/client.test.mjs
+ac:
+  - sales_metrics ranges schema is z.array(z.number()).optional() with ticket-only description
+  - ranges without group_by='ticket' returns waro.agent.v1 validation error with no API call
+  - ranges with group_by='ticket' forwards JSON array to /v1/sales/metrics
+  - client formats FastAPI 422 detail arrays/objects readably (no [object Object]) and preserves 401/403/404/429/5xx mappings
+  - npm test passes
+out_of_scope:
+  - API changes
+  - adding period shortcuts
+  - other tools
+hints:
+  entry: "src/server.ts sales_metrics handler"
+  pattern: "src/server.ts fieldsValidationError/toAgentError; src/client.ts handleResponse"
+  tests: "npm test"
+  lessons: "rg -l 'mcp' .agent-memory/lessons AGENTS.md (no hits; repo has no .agent-memory)"
+lessons_checked:
+  - query: "mcp ranges 422"
+    hit: false
+    reused: ""
+risk:
+  sensitive: false
+  areas: []
+skip:
+  audits: []
+next:
+  after_pr: "human review; no auto merge"

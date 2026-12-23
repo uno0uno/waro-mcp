@@ -412,3 +412,31 @@ test("dry_run still validates fields before returning", async () => {
     assert.equal(requests.length, 0);
   });
 });
+
+test("sales_metrics ranges is number[] only for ticket grouping", async () => {
+  await withServer(async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === "sales_metrics");
+    assert.equal(tool.inputSchema.properties.ranges.type, "array");
+    assert.equal(tool.inputSchema.properties.ranges.items.type, "number");
+
+    const rejected = await client.callTool({ name: "sales_metrics", arguments: { ranges: [0, 15000, 50000] } });
+    assert.equal(rejected.isError, true);
+    const err = parseResult(rejected);
+    assert.equal(err.ok, false);
+    assert.equal(err.error.kind, "validation");
+    assert.match(err.error.message, /group_by='ticket'/);
+    assert.equal(requests.length, 0);
+
+    const rejectedGroup = await client.callTool({ name: "sales_metrics", arguments: { group_by: "product", ranges: [0, 100] } });
+    assert.equal(rejectedGroup.isError, true);
+    assert.equal(requests.length, 0);
+
+    const ok = await client.callTool({ name: "sales_metrics", arguments: { group_by: "ticket", ranges: [0, 15000, 50000] } });
+    assert.notEqual(ok.isError, true, `sales_metrics returned error: ${JSON.stringify(ok)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "/v1/sales/metrics");
+    assert.deepEqual(requests[0].body.ranges, [0, 15000, 50000]);
+    assert.equal(requests[0].body.groupBy, "ticket");
+  });
+});
