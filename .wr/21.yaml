@@ -1,0 +1,38 @@
+issue: 21
+title: "fix(mcp): validate compare_to=custom dates, ranges min length, and client 403/429/5xx tests"
+repo: waro-mcp
+repo_remote: uno0uno/waro-mcp
+cwd: /Users/saifer/Documents/ANDERSON/WEBS/WORKTREES/wr-21-followups-waro-mcp
+stack: node
+branch: wr-21-followups
+worktree: /Users/saifer/Documents/ANDERSON/WEBS/WORKTREES/wr-21-followups-waro-mcp
+paths:
+  - src/server.ts
+  - tests/server.test.mjs
+  - tests/client.test.mjs
+ac:
+  - compare_to='custom' requires compare_from and compare_date_to in sales_metrics, customers_metrics, analytics_food_cost (validation error, no API call)
+  - metrics_overview compare_from/compare_to must be sent together (validation error, no API call)
+  - sales_metrics ranges requires min 2 values
+  - client.test.mjs covers 403, 429, 5xx mappings
+  - npm test passes
+out_of_scope:
+  - API changes
+  - validating sorted/positive ranges
+  - other epic #12 follow-ups
+hints:
+  entry: "src/server.ts compareCustomError helper + metrics_overview pair check"
+  pattern: "src/server.ts fieldsValidationError/toAgentError; src/client.ts handleResponse"
+  tests: "npm test"
+  lessons: "no .agent-memory/lessons ni AGENTS.md en waro-mcp"
+lessons_checked:
+  - query: "mcp compare_to custom ranges"
+    hit: false
+    reused: ""
+risk:
+  sensitive: false
+  areas: []
+skip:
+  audits: []
+next:
+  after_pr: "auto-review; merge on APPROVE"
