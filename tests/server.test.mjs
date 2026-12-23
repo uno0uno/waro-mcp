@@ -7,6 +7,12 @@ import { createWaroServer } from "../build/server.js";
 
 const PROFILE_ID = "123e4567-e89b-12d3-a456-426614174000";
 
+const AGENT_MENU_LIST_PATHS = new Set([
+  "/v1/agent/menu/products",
+  "/v1/agent/menu/modifier-groups",
+  "/v1/agent/menu/recipe-bases",
+]);
+
 async function withServer(callback) {
   const requests = [];
   const api = http.createServer((req, res) => {
@@ -15,13 +21,30 @@ async function withServer(callback) {
     req.on("end", () => {
       const raw = Buffer.concat(chunks).toString("utf-8");
       requests.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined });
+      const url = new URL(req.url, "http://localhost");
+      let body;
+      if (req.method === "GET" && AGENT_MENU_LIST_PATHS.has(url.pathname)) {
+        body = {
+          success: true,
+          data: [{ id: "m1", name: "Producto", price: 12000, is_available: true }],
+          meta: {
+            tenantId: "tenant-1",
+            tokenId: "token-1",
+            total: 50,
+            page: Number(url.searchParams.get("page") ?? 1),
+            limit: Number(url.searchParams.get("limit") ?? 50),
+          },
+        };
+      } else {
+        body = {
+          success: true,
+          data: [{ id: "o1", status: "completed", totalAmount: 100, customer: "Ana", secret: "leak" }],
+          pagination: { limit: 1, offset: 0, total: 1, hasMore: false },
+          meta: {},
+        };
+      }
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({
-        success: true,
-        data: [{ id: "o1", status: "completed", totalAmount: 100, customer: "Ana", secret: "leak" }],
-        pagination: { limit: 1, offset: 0, total: 1, hasMore: false },
-        meta: {},
-      }));
+      res.end(JSON.stringify(body));
     });
   });
   await new Promise((resolve) => api.listen(0, "127.0.0.1", resolve));
@@ -75,10 +98,10 @@ async function withApiResponder(responder, callback) {
   }
 }
 
-test("tool list exposes 50 tools, batch 2 tools and no dead 'all' param", async () => {
+test("tool list exposes 55 tools, batch 2 tools and no dead 'all' param", async () => {
   await withServer(async ({ client }) => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 50);
+    assert.equal(tools.length, 55);
     const names = tools.map((t) => t.name);
     assert.ok(names.includes("metrics_overview"));
     assert.equal(names.includes("waros_customer"), false);
@@ -93,6 +116,11 @@ test("tool list exposes 50 tools, batch 2 tools and no dead 'all' param", async 
       "restaurant_profile",
       "menu_public",
       "product_detail",
+      "menu_product_get",
+      "menu_product_stats",
+      "menu_modifier_group_get",
+      "menu_modifier_group_stats",
+      "menu_recipe_base_get",
     ]) {
       assert.ok(names.includes(name), `missing ${name}`);
     }
@@ -278,6 +306,228 @@ test("new params are forwarded with exact API body keys", async () => {
         assert.deepEqual(requests[0].body[key], value, `${c.tool} body.${key}`);
       }
     }
+  });
+});
+
+test("menu list filters are forwarded with exact API query keys", async () => {
+  const cases = [
+    {
+      tool: "menu_products",
+      args: {
+        page: 2,
+        limit: 25,
+        search: "pizza",
+        category_id: PROFILE_ID,
+        is_available: true,
+        is_resale: false,
+        is_combo: true,
+        station_id: PROFILE_ID,
+        is_available_online: true,
+        is_available_table_qr: false,
+        has_recipe: true,
+        include_all_types: true,
+        sort: "price_desc",
+      },
+      path: "/v1/agent/menu/products",
+      query: {
+        page: "2",
+        limit: "25",
+        search: "pizza",
+        category_id: PROFILE_ID,
+        is_available: "true",
+        is_resale: "false",
+        is_combo: "true",
+        station_id: PROFILE_ID,
+        is_available_online: "true",
+        is_available_table_qr: "false",
+        has_recipe: "true",
+        include_all_types: "true",
+        sort: "price_desc",
+      },
+    },
+    {
+      tool: "menu_modifiers",
+      args: { page: 3, limit: 10, search: "salsa", product_id: PROFILE_ID, is_required: true, estado: "activo" },
+      path: "/v1/agent/menu/modifier-groups",
+      query: { page: "3", limit: "10", search: "salsa", product_id: PROFILE_ID, is_required: "true", estado: "activo" },
+    },
+    {
+      tool: "menu_recipes",
+      args: { page: 2, limit: 20, search: "masa", is_active: true, include_ingredients: true },
+      path: "/v1/agent/menu/recipe-bases",
+      query: { page: "2", limit: "20", search: "masa", is_active: "true", include_ingredients: "true" },
+    },
+  ];
+
+  await withServer(async ({ client, requests }) => {
+    for (const c of cases) {
+      requests.length = 0;
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.notEqual(res.isError, true, `${c.tool} failed: ${JSON.stringify(res)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      const url = new URL(requests[0].url, "http://localhost");
+      assert.equal(url.pathname, c.path, `${c.tool} path`);
+      assert.equal(url.searchParams.size, Object.keys(c.query).length, `${c.tool} exact query keys`);
+      for (const [key, value] of Object.entries(c.query)) {
+        assert.equal(url.searchParams.get(key), value, `${c.tool} query.${key}`);
+      }
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.method, "GET");
+      assert.equal(env.path, c.path);
+      assert.equal(env.scope, "menu:read");
+      assert.deepEqual(env.rows, [{ id: "m1", name: "Producto", price: 12000, is_available: true }]);
+      const page = Number(c.query.page);
+      const limit = Number(c.query.limit);
+      assert.deepEqual(env.pagination, { limit, page, total: 50, hasMore: page * limit < 50 });
+      assert.equal(env.rows.length, 1);
+      assert.equal(env.data, null);
+
+      requests.length = 0;
+      const dry = await client.callTool({ name: c.tool, arguments: { ...c.args, dry_run: true } });
+      assert.notEqual(dry.isError, true, `${c.tool} dry_run failed: ${JSON.stringify(dry)}`);
+      const dryOut = parseResult(dry);
+      assert.equal(dryOut.dry_run, true);
+      assert.equal(dryOut.method, "GET");
+      const dryUrl = new URL(dryOut.path, "http://localhost");
+      assert.equal(dryUrl.pathname, c.path);
+      assert.equal(dryUrl.searchParams.size, Object.keys(c.query).length);
+      for (const [key, value] of Object.entries(c.query)) {
+        assert.equal(dryUrl.searchParams.get(key), value, `${c.tool} dry_run query.${key}`);
+      }
+      assert.equal(requests.length, 0, `${c.tool} dry_run should make no request`);
+    }
+  });
+});
+
+test("menu list filters reject invalid UUID args without API call", async () => {
+  await withServer(async ({ client, requests }) => {
+    for (const [tool, args] of [
+      ["menu_products", { category_id: "nope" }],
+      ["menu_products", { station_id: "nope" }],
+      ["menu_modifiers", { product_id: "nope" }],
+    ]) {
+      const res = await client.callTool({ name: tool, arguments: args });
+      assert.equal(res.isError, true, `${tool} should reject ${JSON.stringify(args)}`);
+      assert.equal(parseResult(res).error.kind, "validation");
+    }
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("menu read get/stats tools use exact paths, menu:read scope and validate UUIDs before API call", async () => {
+  await withServer(async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const cases = [
+      { tool: "menu_product_get", args: { product_id: PROFILE_ID }, path: `/v1/agent/menu/products/${PROFILE_ID}`, invalidArgs: [{ product_id: "not-a-uuid" }] },
+      { tool: "menu_modifier_group_get", args: { group_id: PROFILE_ID }, path: `/v1/agent/menu/modifier-groups/${PROFILE_ID}`, invalidArgs: [{ group_id: "not-a-uuid" }] },
+      { tool: "menu_recipe_base_get", args: { recipe_base_id: PROFILE_ID }, path: `/v1/agent/menu/recipe-bases/${PROFILE_ID}`, invalidArgs: [{ recipe_base_id: "not-a-uuid" }] },
+      { tool: "menu_product_stats", args: {}, path: "/v1/agent/menu/products/stats", invalidArgs: [] },
+      { tool: "menu_modifier_group_stats", args: {}, path: "/v1/agent/menu/modifier-groups/stats/summary", invalidArgs: [] },
+    ];
+
+    for (const c of cases) {
+      const tool = tools.find((t) => t.name === c.tool);
+      assert.ok(tool, `missing tool ${c.tool}`);
+      assert.equal(tool.annotations?.readOnlyHint, true, `${c.tool} readOnlyHint`);
+
+      if (c.invalidArgs.length) {
+        requests.length = 0;
+        const missing = await client.callTool({ name: c.tool, arguments: {} });
+        assert.equal(missing.isError, true, `${c.tool} should reject missing UUID`);
+        assert.equal(requests.length, 0, `${c.tool} should make no API call when UUID is missing`);
+      }
+
+      for (const badArgs of c.invalidArgs) {
+        requests.length = 0;
+        const bad = await client.callTool({ name: c.tool, arguments: badArgs });
+        assert.equal(bad.isError, true, `${c.tool} should reject ${JSON.stringify(badArgs)}`);
+        const err = parseResult(bad);
+        assert.equal(err.schema_version, "waro.agent.v1");
+        assert.equal(err.ok, false);
+        assert.equal(err.error.kind, "validation");
+        assert.equal(requests.length, 0, `${c.tool} should make no API call on validation error`);
+      }
+
+      requests.length = 0;
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.notEqual(res.isError, true, `${c.tool} failed: ${JSON.stringify(res)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      assert.equal(requests[0].method, "GET", `${c.tool} method`);
+      assert.equal(requests[0].url, c.path, `${c.tool} path`);
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, true);
+      assert.equal(env.command, c.tool.replace(/_/g, " "));
+      assert.equal(env.scope, "menu:read");
+      assert.equal(env.method, "GET");
+
+      requests.length = 0;
+      const dry = await client.callTool({ name: c.tool, arguments: { ...c.args, dry_run: true } });
+      assert.notEqual(dry.isError, true, `${c.tool} dry_run failed: ${JSON.stringify(dry)}`);
+      const out = parseResult(dry);
+      assert.equal(out.dry_run, true);
+      assert.equal(out.path, c.path);
+      assert.equal(requests.length, 0, `${c.tool} dry_run should make no API call`);
+    }
+  });
+});
+
+test("menu_product_create without category_id returns clear required message", async () => {
+  await withServer(async ({ client, requests }) => {
+    const missing = await client.callTool({ name: "menu_product_create", arguments: { name: "Pizza", price: 12000 } });
+    assert.equal(missing.isError, true);
+    const env = parseResult(missing);
+    assert.equal(env.schema_version, "waro.agent.v1");
+    assert.equal(env.error.kind, "validation");
+    assert.equal(env.error.message, "category_id is required on create");
+    assert.equal(requests.length, 0);
+
+    const invalid = await client.callTool({ name: "menu_product_create", arguments: { name: "Pizza", price: 12000, category_id: "nope" } });
+    assert.equal(invalid.isError, true);
+    const invalidEnv = parseResult(invalid);
+    assert.equal(invalidEnv.error.kind, "validation");
+    assert.match(invalidEnv.error.message, /expected UUID format/);
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("menu list tools reject deprecated offset with validation error before API call", async () => {
+  await withServer(async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    for (const tool of ["menu_products", "menu_modifiers", "menu_recipes"]) {
+      const def = tools.find((t) => t.name === tool);
+      assert.ok(def, `missing tool ${tool}`);
+      assert.ok("offset" in def.inputSchema.properties, `${tool} should accept offset in schema to report deprecation`);
+      for (const args of [{ offset: 25 }, { offset: 0, dry_run: true }]) {
+        const res = await client.callTool({ name: tool, arguments: args });
+        assert.equal(res.isError, true, `${tool} should reject ${JSON.stringify(args)}`);
+        const env = parseResult(res);
+        assert.equal(env.schema_version, "waro.agent.v1");
+        assert.equal(env.ok, false);
+        assert.equal(env.command, tool.replace(/_/g, " "));
+        assert.equal(env.error.kind, "validation");
+        assert.equal(env.error.message, "offset is deprecated; use page/limit");
+      }
+    }
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("menu list tools validate fields on dry_run and skip network", async () => {
+  await withServer(async ({ client, requests }) => {
+    const bad = await client.callTool({ name: "menu_products", arguments: { fields: "id,bogus", dry_run: true } });
+    assert.equal(bad.isError, true);
+    assert.equal(parseResult(bad).error.kind, "validation");
+    assert.equal(requests.length, 0);
+
+    const ok = await client.callTool({ name: "menu_modifiers", arguments: { search: "salsa", dry_run: true } });
+    assert.notEqual(ok.isError, true, `menu_modifiers dry_run failed: ${JSON.stringify(ok)}`);
+    const out = parseResult(ok);
+    assert.equal(out.dry_run, true);
+    assert.equal(out.method, "GET");
+    assert.equal(out.path, "/v1/agent/menu/modifier-groups?page=1&limit=50&search=salsa");
+    assert.equal(requests.length, 0);
   });
 });
 
