@@ -14,7 +14,7 @@ async function withServer(callback) {
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       const raw = Buffer.concat(chunks).toString("utf-8");
-      requests.push({ url: req.url, body: raw ? JSON.parse(raw) : undefined });
+      requests.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined });
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
         success: true,
@@ -45,10 +45,40 @@ function parseResult(result) {
   return JSON.parse(text);
 }
 
-test("tool list exposes 35 tools, batch 2 tools and no dead 'all' param", async () => {
+async function withApiResponder(responder, callback) {
+  const requests = [];
+  const api = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf-8");
+      const reqInfo = { method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined };
+      requests.push(reqInfo);
+      const { status, body } = responder(reqInfo);
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+  });
+  await new Promise((resolve) => api.listen(0, "127.0.0.1", resolve));
+  const { port } = api.address();
+  const server = createWaroServer(() => ({ apiUrl: `http://127.0.0.1:${port}`, apiKey: "test-key" }));
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  const client = new Client({ name: "waro-mcp-test", version: "1.0.0" });
+  await client.connect(clientTransport);
+  try {
+    await callback({ client, requests });
+  } finally {
+    await client.close();
+    await server.close();
+    await new Promise((resolve) => api.close(resolve));
+  }
+}
+
+test("tool list exposes 50 tools, batch 2 tools and no dead 'all' param", async () => {
   await withServer(async ({ client }) => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 35);
+    assert.equal(tools.length, 50);
     const names = tools.map((t) => t.name);
     assert.ok(names.includes("metrics_overview"));
     assert.equal(names.includes("waros_customer"), false);
@@ -490,4 +520,312 @@ test("metrics_overview compare dates must be sent together", async () => {
     assert.equal(requests[0].body.compareFrom, "2026-01-01");
     assert.equal(requests[0].body.compareTo, "2026-01-31");
   });
+});
+
+test("menu CRUD tools expose annotations and menu read extras", async () => {
+  await withServer(async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const writeTools = [
+      "menu_product_create",
+      "menu_product_update",
+      "menu_product_delete",
+      "menu_category_create",
+      "menu_category_update",
+      "menu_category_delete",
+      "menu_modifier_group_create",
+      "menu_modifier_group_update",
+      "menu_modifier_group_delete",
+      "menu_recipe_base_create",
+      "menu_recipe_base_update",
+      "menu_recipe_base_delete",
+    ];
+    for (const name of writeTools) {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(tool, `missing tool ${name}`);
+      assert.equal(tool.annotations?.readOnlyHint, false, `${name} readOnlyHint`);
+      if (name.endsWith("_delete")) {
+        assert.equal(tool.annotations?.destructiveHint, true, `${name} destructiveHint`);
+      }
+    }
+    for (const name of ["menu_categories_list", "menu_check_name", "menu_category_delete_impact"]) {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(tool, `missing tool ${name}`);
+      assert.equal(tool.annotations?.readOnlyHint, true, `${name} readOnlyHint`);
+    }
+
+    let res = await client.callTool({ name: "menu_categories_list", arguments: { search: "Bebidas", limit: 10 } });
+    assert.notEqual(res.isError, true, `menu_categories_list failed: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "GET");
+    assert.equal(requests[0].url, "/v1/agent/menu/categories?search=Bebidas&limit=10");
+    let env = parseResult(res);
+    assert.equal(env.schema_version, "waro.agent.v1");
+    assert.equal(env.command, "menu categories list");
+    assert.equal(env.scope, "menu:read");
+
+    requests.length = 0;
+    res = await client.callTool({ name: "menu_check_name", arguments: { entity: "products", name: "Pizza" } });
+    assert.notEqual(res.isError, true, `menu_check_name failed: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "GET");
+    assert.equal(requests[0].url, "/v1/agent/menu/check-name?entity=products&name=Pizza");
+
+    requests.length = 0;
+    res = await client.callTool({ name: "menu_category_delete_impact", arguments: { category_id: PROFILE_ID } });
+    assert.notEqual(res.isError, true, `menu_category_delete_impact failed: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "GET");
+    assert.equal(requests[0].url, `/v1/agent/menu/categories/${PROFILE_ID}/delete-impact`);
+
+    requests.length = 0;
+    const bad = await client.callTool({ name: "menu_category_delete_impact", arguments: { category_id: "not-a-uuid" } });
+    assert.equal(bad.isError, true);
+    const badEnv = parseResult(bad);
+    assert.equal(badEnv.ok, false);
+    assert.equal(badEnv.error.kind, "validation");
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("menu CRUD create/update forward exact methods, paths and bodies", async () => {
+  const cases = [
+    {
+      tool: "menu_product_create",
+      args: {
+        name: "Pizza",
+        price: 12000,
+        category_id: PROFILE_ID,
+        description: "Masa madre",
+        ingredients: [{ ingredient_id: PROFILE_ID, quantity: 2, unit: "und" }],
+        fields: "id,name",
+      },
+      method: "POST",
+      path: "/v1/agent/menu/products",
+      body: {
+        name: "Pizza",
+        price: 12000,
+        category_id: PROFILE_ID,
+        description: "Masa madre",
+        ingredients: [{ ingredient_id: PROFILE_ID, quantity: 2, unit: "und" }],
+      },
+    },
+    {
+      tool: "menu_product_update",
+      args: { product_id: PROFILE_ID, price: 13000, is_available: false },
+      method: "PUT",
+      path: `/v1/agent/menu/products/${PROFILE_ID}`,
+      body: { price: 13000, is_available: false },
+    },
+    {
+      tool: "menu_category_create",
+      args: { name: "Bebidas", color: "#FF8800" },
+      method: "POST",
+      path: "/v1/agent/menu/categories",
+      body: { name: "Bebidas", color: "#FF8800" },
+    },
+    {
+      tool: "menu_category_update",
+      args: { category_id: PROFILE_ID, description: null },
+      method: "PUT",
+      path: `/v1/agent/menu/categories/${PROFILE_ID}`,
+      body: { description: null },
+    },
+    {
+      tool: "menu_modifier_group_create",
+      args: {
+        name: "Extras",
+        min_qty: 0,
+        max_qty: 2,
+        is_required: false,
+        product_ids: [PROFILE_ID],
+        modifiers: [{ name: "Queso", price: 2000, option_type: "INGREDIENT", ingredient_id: PROFILE_ID }],
+      },
+      method: "POST",
+      path: "/v1/agent/menu/modifier-groups",
+      body: {
+        name: "Extras",
+        min_qty: 0,
+        max_qty: 2,
+        is_required: false,
+        product_ids: [PROFILE_ID],
+        modifiers: [{ name: "Queso", price: 2000, option_type: "INGREDIENT", ingredient_id: PROFILE_ID }],
+      },
+    },
+    {
+      tool: "menu_modifier_group_update",
+      args: { group_id: PROFILE_ID, is_required: true },
+      method: "PUT",
+      path: `/v1/agent/menu/modifier-groups/${PROFILE_ID}`,
+      body: { is_required: true },
+    },
+    {
+      tool: "menu_recipe_base_create",
+      args: {
+        name: "Masa base",
+        ingredients: [{ ingredient_id: PROFILE_ID, base_quantity: 500, unit: "gr" }],
+      },
+      method: "POST",
+      path: "/v1/agent/menu/recipe-bases",
+      body: {
+        name: "Masa base",
+        ingredients: [{ ingredient_id: PROFILE_ID, base_quantity: 500, unit: "gr" }],
+      },
+    },
+    {
+      tool: "menu_recipe_base_update",
+      args: { recipe_base_id: PROFILE_ID, rendimiento_total: 10 },
+      method: "PUT",
+      path: `/v1/agent/menu/recipe-bases/${PROFILE_ID}`,
+      body: { rendimiento_total: 10 },
+    },
+  ];
+
+  await withServer(async ({ client, requests }) => {
+    for (const c of cases) {
+      requests.length = 0;
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.notEqual(res.isError, true, `${c.tool} failed: ${JSON.stringify(res)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      assert.equal(requests[0].method, c.method, `${c.tool} method`);
+      assert.equal(requests[0].url, c.path, `${c.tool} path`);
+      assert.deepEqual(requests[0].body, c.body, `${c.tool} body`);
+    }
+  });
+});
+
+test("menu CRUD deletes require reason + confirm:true and forward DELETE body", async () => {
+  const deletes = [
+    { tool: "menu_product_delete", idKey: "product_id", path: `/v1/agent/menu/products/${PROFILE_ID}` },
+    { tool: "menu_category_delete", idKey: "category_id", path: `/v1/agent/menu/categories/${PROFILE_ID}` },
+    { tool: "menu_modifier_group_delete", idKey: "group_id", path: `/v1/agent/menu/modifier-groups/${PROFILE_ID}` },
+    { tool: "menu_recipe_base_delete", idKey: "recipe_base_id", path: `/v1/agent/menu/recipe-bases/${PROFILE_ID}` },
+  ];
+
+  await withServer(async ({ client, requests }) => {
+    for (const c of deletes) {
+      for (const args of [
+        { [c.idKey]: PROFILE_ID },
+        { [c.idKey]: PROFILE_ID, reason: "  ", confirm: true },
+        { [c.idKey]: PROFILE_ID, reason: "limpieza" },
+        { [c.idKey]: PROFILE_ID, reason: "limpieza", confirm: false },
+      ]) {
+        const bad = await client.callTool({ name: c.tool, arguments: args });
+        assert.equal(bad.isError, true, `${c.tool} should reject ${JSON.stringify(args)}`);
+        const err = parseResult(bad);
+        assert.equal(err.schema_version, "waro.agent.v1");
+        assert.equal(err.ok, false);
+        assert.equal(err.error.kind, "validation");
+        assert.equal(requests.length, 0, `${c.tool} should make no API call on validation error`);
+      }
+
+      const ok = await client.callTool({ name: c.tool, arguments: { [c.idKey]: PROFILE_ID, reason: "limpieza", confirm: true } });
+      assert.notEqual(ok.isError, true, `${c.tool} failed: ${JSON.stringify(ok)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      assert.equal(requests[0].method, "DELETE", `${c.tool} method`);
+      assert.equal(requests[0].url, c.path, `${c.tool} path`);
+      assert.deepEqual(requests[0].body, { reason: "limpieza" }, `${c.tool} body`);
+      requests.length = 0;
+    }
+  });
+});
+
+test("menu CRUD dry_run validates and returns planned body without API call", async () => {
+  await withServer(async ({ client, requests }) => {
+    let res = await client.callTool({
+      name: "menu_product_create",
+      arguments: { name: "Pizza", price: 12000, category_id: PROFILE_ID, dry_run: true },
+    });
+    assert.notEqual(res.isError, true, `menu_product_create dry_run failed: ${JSON.stringify(res)}`);
+    let out = parseResult(res);
+    assert.equal(out.dry_run, true);
+    assert.equal(out.method, "POST");
+    assert.equal(out.path, "/v1/agent/menu/products");
+    assert.deepEqual(out.body, { name: "Pizza", price: 12000, category_id: PROFILE_ID });
+    assert.equal(requests.length, 0);
+
+    res = await client.callTool({
+      name: "menu_category_update",
+      arguments: { category_id: PROFILE_ID, name: "Bebidas", dry_run: true },
+    });
+    assert.notEqual(res.isError, true, `menu_category_update dry_run failed: ${JSON.stringify(res)}`);
+    out = parseResult(res);
+    assert.equal(out.dry_run, true);
+    assert.equal(out.method, "PUT");
+    assert.equal(out.path, `/v1/agent/menu/categories/${PROFILE_ID}`);
+    assert.deepEqual(out.body, { name: "Bebidas" });
+    assert.equal(requests.length, 0);
+
+    res = await client.callTool({
+      name: "menu_product_delete",
+      arguments: { product_id: PROFILE_ID, reason: "limpieza", confirm: true, dry_run: true },
+    });
+    assert.notEqual(res.isError, true, `menu_product_delete dry_run failed: ${JSON.stringify(res)}`);
+    out = parseResult(res);
+    assert.equal(out.dry_run, true);
+    assert.equal(out.method, "DELETE");
+    assert.equal(out.path, `/v1/agent/menu/products/${PROFILE_ID}`);
+    assert.deepEqual(out.body, { reason: "limpieza" });
+    assert.equal(requests.length, 0);
+
+    const bad = await client.callTool({
+      name: "menu_product_create",
+      arguments: { name: "Pizza", category_id: "nope", dry_run: true },
+    });
+    assert.equal(bad.isError, true);
+    const err = parseResult(bad);
+    assert.equal(err.schema_version, "waro.agent.v1");
+    assert.equal(err.error.kind, "validation");
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("menu CRUD maps 403 scope, 409 dependents, quota and 422 to readable envelopes", async () => {
+  const cases = [
+    {
+      status: 403,
+      body: { error: true, message: "API key no tiene el permiso requerido: menu:write" },
+      tool: "menu_category_create",
+      args: { name: "Bebidas" },
+      kind: "api",
+      pattern: /Insufficient scope: API key no tiene el permiso requerido: menu:write/,
+    },
+    {
+      status: 409,
+      body: { detail: { code: "category_has_dependents", counts: { products: 3 }, message: "La categoría tiene productos asociados que impiden su eliminación." } },
+      tool: "menu_category_delete",
+      args: { category_id: PROFILE_ID, reason: "limpieza", confirm: true },
+      kind: "api",
+      pattern: /Conflict: La categoría tiene productos asociados que impiden su eliminación\. \(products: 3\)/,
+    },
+    {
+      status: 429,
+      body: { error: true, message: "Límite del plan alcanzado", details: { code: "quota_exceeded", resource: "menu_products", used: 10, limit: 10 } },
+      tool: "menu_product_create",
+      args: { name: "Pizza", price: 1000, category_id: PROFILE_ID },
+      kind: "api",
+      pattern: /Plan quota exceeded: Límite del plan alcanzado \(menu_products\)/,
+    },
+    {
+      status: 422,
+      body: { detail: [{ loc: ["body", "price"], msg: "Input should be greater than or equal to 0", type: "greater_than_equal" }] },
+      tool: "menu_product_create",
+      args: { name: "Pizza", price: 1000, category_id: PROFILE_ID },
+      kind: "validation",
+      pattern: /Invalid request: body\.price: Input should be greater than or equal to 0/,
+    },
+  ];
+
+  for (const c of cases) {
+    await withApiResponder(() => ({ status: c.status, body: c.body }), async ({ client, requests }) => {
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.equal(res.isError, true, `HTTP ${c.status} should surface as isError`);
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, false);
+      assert.equal(env.command, c.tool.replace(/_/g, " "));
+      assert.equal(env.error.kind, c.kind, `HTTP ${c.status} kind`);
+      assert.match(env.error.message, c.pattern);
+      assert.equal(requests.length, 1);
+    });
+  }
 });

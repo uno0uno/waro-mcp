@@ -198,3 +198,39 @@ test("agent metrics overview contract matches real payload shape", () => {
   assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"]);
   assert.deepEqual(contract.defaultFields, ["data", "meta", "success"]);
 });
+
+test("agent menu CRUD contracts use menu:read/menu:write scopes and exact paths", () => {
+  const expected = [
+    { command: "menu categories list", method: "GET", path: "/v1/agent/menu/categories", scope: "menu:read", shape: "data_rows" },
+    { command: "menu check name", method: "GET", path: "/v1/agent/menu/check-name", scope: "menu:read", shape: "data_object" },
+    { command: "menu category delete impact", method: "GET", path: "/v1/agent/menu/categories/{category_id}/delete-impact", scope: "menu:read", shape: "data_object" },
+    { command: "menu product create", method: "POST", path: "/v1/agent/menu/products", scope: "menu:write" },
+    { command: "menu product update", method: "PUT", path: "/v1/agent/menu/products/{product_id}", scope: "menu:write" },
+    { command: "menu product delete", method: "DELETE", path: "/v1/agent/menu/products/{product_id}", scope: "menu:write" },
+    { command: "menu category create", method: "POST", path: "/v1/agent/menu/categories", scope: "menu:write" },
+    { command: "menu category update", method: "PUT", path: "/v1/agent/menu/categories/{category_id}", scope: "menu:write" },
+    { command: "menu category delete", method: "DELETE", path: "/v1/agent/menu/categories/{category_id}", scope: "menu:write" },
+    { command: "menu modifier group create", method: "POST", path: "/v1/agent/menu/modifier-groups", scope: "menu:write" },
+    { command: "menu modifier group update", method: "PUT", path: "/v1/agent/menu/modifier-groups/{group_id}", scope: "menu:write" },
+    { command: "menu modifier group delete", method: "DELETE", path: "/v1/agent/menu/modifier-groups/{group_id}", scope: "menu:write" },
+    { command: "menu recipe base create", method: "POST", path: "/v1/agent/menu/recipe-bases", scope: "menu:write" },
+    { command: "menu recipe base update", method: "PUT", path: "/v1/agent/menu/recipe-bases/{recipe_base_id}", scope: "menu:write" },
+    { command: "menu recipe base delete", method: "DELETE", path: "/v1/agent/menu/recipe-bases/{recipe_base_id}", scope: "menu:write" },
+  ];
+
+  for (const item of expected) {
+    const contract = contractFor(item.command);
+    assert.ok(contract, `missing contract ${item.command}`);
+    assert.equal(contract.method, item.method, `${item.command} method`);
+    assert.equal(contract.path, item.path, `${item.command} path`);
+    assert.equal(contract.scope, item.scope, `${item.command} scope`);
+    if (item.shape) assert.equal(contract.shape, item.shape, `${item.command} shape`);
+    assert.equal(contract.paginates, false, `${item.command} paginates`);
+  }
+
+  const menuContracts = CONTRACTS.filter((c) => c.path.startsWith("/v1/agent/menu/"));
+  assert.equal(menuContracts.length, 15);
+  for (const contract of menuContracts) {
+    assert.deepEqual(contract.topLevelKeys, ["data", "meta", "success"], `${contract.command} topLevelKeys`);
+  }
+});
