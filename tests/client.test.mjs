@@ -53,3 +53,22 @@ test("client formats object detail and preserves status mappings", async () => {
     await assert.rejects(() => client.get("/missing"), /Resource not found/);
   });
 });
+
+test("client maps 403, 429 and 5xx errors", async () => {
+  await withApi((req, res) => {
+    if (req.url === "/forbidden") {
+      res.writeHead(403, { "content-type": "application/json" });
+      res.end(JSON.stringify({ detail: "missing orders:read" }));
+    } else if (req.url === "/rate") {
+      res.writeHead(429, { "content-type": "application/json" });
+      res.end("{}");
+    } else {
+      res.writeHead(503, { "content-type": "application/json" });
+      res.end("{}");
+    }
+  }, async (client) => {
+    await assert.rejects(() => client.post("/forbidden", {}), /Insufficient scope: missing orders:read/);
+    await assert.rejects(() => client.post("/rate", {}), /Rate limit exceeded/);
+    await assert.rejects(() => client.get("/boom"), /Server error \(503\)/);
+  });
+});

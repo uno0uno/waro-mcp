@@ -440,3 +440,54 @@ test("sales_metrics ranges is number[] only for ticket grouping", async () => {
     assert.equal(requests[0].body.groupBy, "ticket");
   });
 });
+
+test("compare_to='custom' requires both custom dates", async () => {
+  await withServer(async ({ client, requests }) => {
+    for (const tool of ["sales_metrics", "customers_metrics", "analytics_food_cost"]) {
+      const bad = await client.callTool({ name: tool, arguments: { compare_to: "custom" } });
+      assert.equal(bad.isError, true, `${tool} should reject custom without dates`);
+      const err = parseResult(bad);
+      assert.equal(err.ok, false);
+      assert.equal(err.error.kind, "validation");
+      assert.match(err.error.message, /compare_from and compare_date_to/);
+    }
+    assert.equal(requests.length, 0);
+
+    const ok = await client.callTool({ name: "sales_metrics", arguments: { compare_to: "custom", compare_from: "2026-01-01", compare_date_to: "2026-01-31" } });
+    assert.notEqual(ok.isError, true, `sales_metrics custom ok failed: ${JSON.stringify(ok)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.compareTo, "custom");
+    assert.equal(requests[0].body.compareFrom, "2026-01-01");
+    assert.equal(requests[0].body.compareDateTo, "2026-01-31");
+  });
+});
+
+test("sales_metrics ranges requires at least 2 values", async () => {
+  await withServer(async ({ client, requests }) => {
+    for (const ranges of [[], [15000]]) {
+      const bad = await client.callTool({ name: "sales_metrics", arguments: { group_by: "ticket", ranges } });
+      assert.equal(bad.isError, true);
+      assert.equal(requests.length, 0);
+    }
+    const ok = await client.callTool({ name: "sales_metrics", arguments: { group_by: "ticket", ranges: [0, 15000] } });
+    assert.notEqual(ok.isError, true);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].body.ranges, [0, 15000]);
+  });
+});
+
+test("metrics_overview compare dates must be sent together", async () => {
+  await withServer(async ({ client, requests }) => {
+    const bad = await client.callTool({ name: "metrics_overview", arguments: { compare_from: "2026-01-01" } });
+    assert.equal(bad.isError, true);
+    const err = parseResult(bad);
+    assert.equal(err.error.kind, "validation");
+    assert.match(err.error.message, /must be sent together/);
+    assert.equal(requests.length, 0);
+    const ok = await client.callTool({ name: "metrics_overview", arguments: { compare_from: "2026-01-01", compare_to: "2026-01-31" } });
+    assert.notEqual(ok.isError, true);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.compareFrom, "2026-01-01");
+    assert.equal(requests[0].body.compareTo, "2026-01-31");
+  });
+});

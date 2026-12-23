@@ -63,6 +63,15 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
     }
   }
 
+  function compareCustomError(contract: CommandContract, a: { compare_to?: string; compare_from?: string; compare_date_to?: string }) {
+    if (a.compare_to !== "custom") return null;
+    if (!a.compare_from || !a.compare_date_to) {
+      const err = toAgentError(contract.command, "compare_to='custom' requires compare_from and compare_date_to", "validation");
+      return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
+    }
+    return null;
+  }
+
   server.registerTool("waro_ping", { description: "Health check — returns ok.", inputSchema: z.object({}) }, async () => ({
     content: [{ type: "text" as const, text: JSON.stringify({ ok: true, message: "waro-mcp alive — 35 tools available" }) }],
   }));
@@ -80,13 +89,15 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   });
 
   const salesMetrics = requireContract("sales metrics");
-  server.registerTool("sales_metrics", { description: salesMetrics.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), group_by: z.enum(["date","weekday","hour","product","payment","ticket"]).optional(), timezone: z.string().default("America/Bogota"), limit: z.number().min(1).max(100).default(20), sort_by: z.enum(["quantity","revenue"]).default("quantity"), ranges: z.array(z.number()).optional().describe("Custom ticket price ranges; only valid with group_by='ticket' (e.g. [0,15000,25000,40000,60000,100000,999999999])"), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
+  server.registerTool("sales_metrics", { description: salesMetrics.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), group_by: z.enum(["date","weekday","hour","product","payment","ticket"]).optional(), timezone: z.string().default("America/Bogota"), limit: z.number().min(1).max(100).default(20), sort_by: z.enum(["quantity","revenue"]).default("quantity"), ranges: z.array(z.number()).min(2).optional().describe("Custom ticket price ranges (min 2 values); only valid with group_by='ticket' (e.g. [0,15000,25000,40000,60000,100000,999999999])"), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_date_to) validateDate("compare-date-to", a.compare_date_to);
     if (a.ranges && a.group_by !== "ticket") {
       const err = toAgentError(salesMetrics.command, "ranges is only valid when group_by='ticket'", "validation");
       return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
     }
+    const customError = compareCustomError(salesMetrics, a);
+    if (customError) return customError;
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(salesMetrics, a.fields);
       if (fieldsError) return fieldsError;
@@ -136,6 +147,8 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_date_to) validateDate("compare-date-to", a.compare_date_to);
     if (a.group_by) validateEnum("group-by", a.group_by, ["date","weekday","month"]);
+    const customError = compareCustomError(customersMetrics, a);
+    if (customError) return customError;
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(customersMetrics, a.fields);
       if (fieldsError) return fieldsError;
@@ -163,6 +176,8 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   server.registerTool("analytics_food_cost", { description: analyticsFoodCost.description, inputSchema: z.object({ date_from: z.string().optional(), date_to: z.string().optional(), compare_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), compare_date_to: z.string().optional().describe("YYYY-MM-DD (required when compare_to=custom)"), fields: z.string().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_date_to) validateDate("compare-date-to", a.compare_date_to);
+    const customError = compareCustomError(analyticsFoodCost, a);
+    if (customError) return customError;
     return callWithAgent(analyticsFoodCost, { dateFrom: a.date_from, dateTo: a.date_to, compareTo: a.compare_to, compareFrom: a.compare_from, compareDateTo: a.compare_date_to }, a.fields);
   });
 
@@ -308,6 +323,10 @@ export function createWaroServer(getConfig?: () => WaroConfig): McpServer {
   server.registerTool("metrics_overview", { description: metricsOverview.description, inputSchema: z.object({ date_from: z.string().optional().describe("YYYY-MM-DD"), date_to: z.string().optional(), compare_from: z.string().optional().describe("YYYY-MM-DD (requires compare_to)"), compare_to: z.string().optional(), timezone: z.string().default("America/Bogota"), fields: z.string().optional(), dry_run: z.boolean().optional() }) }, async (a) => {
     if (a.date_from) validateDate("date-from", a.date_from); if (a.date_to) validateDate("date-to", a.date_to);
     if (a.compare_from) validateDate("compare-from", a.compare_from); if (a.compare_to) validateDate("compare-to", a.compare_to);
+    if ((a.compare_from && !a.compare_to) || (a.compare_to && !a.compare_from)) {
+      const err = toAgentError(metricsOverview.command, "compare_from and compare_to must be sent together", "validation");
+      return { content: [{ type: "text" as const, text: JSON.stringify(err, null, 2) }], isError: true as const };
+    }
     if (a.dry_run) {
       const fieldsError = fieldsValidationError(metricsOverview, a.fields);
       if (fieldsError) return fieldsError;
