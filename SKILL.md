@@ -27,12 +27,14 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 - Timezone default `America/Bogota`
 - Never log `WARO_API_KEY` (client uses Bearer, never echoed)
 
-## Tools (55)
+## Tools (67)
 
 - `waro_ping`, `waro_schema`, `sales_list|metrics|detail`, `customers_list|detail|orders|metrics`, `menu_products|recipes|modifiers`, `inventory_stock|movements`, `purchases_direct`, `suppliers_list`, `restaurant_profile`, `menu_public`, `product_detail`, `analytics_*` (8), `financial_products`, `waros_estimate|balances|customer_summary|customer_history`, `queries_schema|run`, `metrics_overview`
 - Menu list filters (`menu:read`): `menu_products` (`search`, `category_id`, `is_available`, `is_resale`, `is_combo`, `station_id`, `is_available_online`, `is_available_table_qr`, `has_recipe`, `include_all_types`, `sort`), `menu_modifiers` (`search`, `product_id`, `is_required`, `estado`), `menu_recipes` (`search`, `is_active`, `include_ingredients`); all paginate with `page`/`limit`
 - Agent menu reads (`menu:read`): `menu_categories_list`, `menu_check_name`, `menu_category_delete_impact`, `menu_product_get`, `menu_product_stats`, `menu_modifier_group_get`, `menu_modifier_group_stats`, `menu_recipe_base_get`
 - Agent menu writes (`menu:write`): `menu_product_create|update|delete`, `menu_category_create|update|delete`, `menu_modifier_group_create|update|delete`, `menu_recipe_base_create|update|delete`
+- Support catalog reads: `menu_stations_list`, `menu_category_station_list`, `menu_tax_config_get`, `menu_ingredients_list` (`page`, `limit`, `search`, `category`, `type`, `is_resale`, `show_archived`, `unit`), `menu_ingredient_get`, `menu_ingredient_match` (`name`, `threshold`), `menu_ingredient_variants` (`menu:read`); `menu_warehouse_categories_list` (`search`, `limit`, `include_archived`), `menu_purchase_units_by_ingredient` (`active_only`), `menu_incomplete_resale_list` (`warehouse:read`)
+- Product image and resale writes (`menu:write`): `menu_product_set_image` (`source_url` only; rejects `data:`/base64; returns permanent R2 `url`), `menu_product_convert_to_resale` (composes `POST /v1/agent/menu/ingredients` + `PUT /v1/agent/menu/products/{product_id}`; needs `warehouse:write` + `menu:write`; `dry_run` lists both calls; rolls back created ingredient on update failure)
 
 ## Menu CRUD safety
 
@@ -53,4 +55,5 @@ Default `WARO_API_URL=https://api.warocol.com` — override via `WARO_API_URL` e
 - inventory stock: `inventory_stock {limit:20, status_filter:"low", fields:"ingredient_name,current_stock,status"}`
 - menu: `menu_public {category_id:"<uuid>"}`, `product_detail {product_id:"<uuid>"}`, `menu_products {search:"pizza", is_resale:false, sort:"price_desc"}`, `menu_product_get {product_id:"<uuid>"}`, `menu_product_stats {}`, `menu_modifier_group_stats {}`, `menu_recipe_base_get {recipe_base_id:"<uuid>"}`
 - menu CRUD: `menu_categories_list {search:"Bebidas"}`, `menu_check_name {entity:"products", name:"Pizza"}`, `menu_product_create {name:"Pizza", price:12000, category_id:"<uuid>", dry_run:true}`, `menu_product_delete {product_id:"<uuid>", reason:"descontinuado", confirm:true}`
+- support catalogs: `menu_stations_list {}`, `menu_ingredients_list {search:"queso", type:"food", is_resale:true}`, `menu_ingredient_match {name:"Queso"}`, `menu_incomplete_resale_list {}`, `menu_product_set_image {source_url:"https://cdn.example.com/img.png", dry_run:true}`, `menu_product_convert_to_resale {product_id:"<uuid>", resale_unit_weight_gr:500, resale_unit_weight_unit:"gr", resale_ingredient_type:"food", dry_run:true}`
 - queries: `queries_run {spec:'{"dataset":"sales_items","measures":["revenue"],"dimensions":["product"],"limit":5}'}`

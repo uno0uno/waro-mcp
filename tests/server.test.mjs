@@ -98,10 +98,10 @@ async function withApiResponder(responder, callback) {
   }
 }
 
-test("tool list exposes 55 tools, batch 2 tools and no dead 'all' param", async () => {
+test("tool list exposes 67 tools, batch 2 tools and no dead 'all' param", async () => {
   await withServer(async ({ client }) => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 55);
+    assert.equal(tools.length, 67);
     const names = tools.map((t) => t.name);
     assert.ok(names.includes("metrics_overview"));
     assert.equal(names.includes("waros_customer"), false);
@@ -121,6 +121,18 @@ test("tool list exposes 55 tools, batch 2 tools and no dead 'all' param", async 
       "menu_modifier_group_get",
       "menu_modifier_group_stats",
       "menu_recipe_base_get",
+      "menu_stations_list",
+      "menu_category_station_list",
+      "menu_tax_config_get",
+      "menu_ingredients_list",
+      "menu_ingredient_get",
+      "menu_ingredient_match",
+      "menu_ingredient_variants",
+      "menu_warehouse_categories_list",
+      "menu_purchase_units_by_ingredient",
+      "menu_incomplete_resale_list",
+      "menu_product_convert_to_resale",
+      "menu_product_set_image",
     ]) {
       assert.ok(names.includes(name), `missing ${name}`);
     }
@@ -1078,4 +1090,445 @@ test("menu CRUD maps 403 scope, 409 dependents, quota and 422 to readable envelo
       assert.equal(requests.length, 1);
     });
   }
+});
+
+test("support catalog read tools use exact paths, query keys, scopes and annotations", async () => {
+  const responder = ({ method, url }) => {
+    const path = new URL(url, "http://localhost").pathname;
+    assert.equal(method, "GET");
+    if (path === "/v1/agent/menu/tax-config") {
+      return { status: 200, body: { success: true, data: { iva_applicable: true, iva_rate: 0.19 }, meta: { tenantId: "t1", tokenId: "tk1" } } };
+    }
+    if (path === "/v1/agent/menu/ingredients/match" || path === `/v1/agent/menu/ingredients/${PROFILE_ID}`) {
+      return { status: 200, body: { success: true, data: { id: PROFILE_ID, name: "Queso", unit: "kg", type: "food", score: 0.9 }, meta: { tenantId: "t1", tokenId: "tk1" } } };
+    }
+    return {
+      status: 200,
+      body: {
+        success: true,
+        data: [{ id: "row-1", name: "Row", scope: "global", is_active: true }],
+        meta: { tenantId: "t1", tokenId: "tk1", total: 30, page: 2, limit: 25 },
+      },
+    };
+  };
+
+  const cases = [
+    {
+      tool: "menu_stations_list",
+      args: { fields: "id" },
+      path: "/v1/agent/menu/stations",
+      scope: "menu:read",
+      shape: "data_rows",
+    },
+    {
+      tool: "menu_category_station_list",
+      args: {},
+      path: "/v1/agent/menu/stations/categories",
+      scope: "menu:read",
+      shape: "data_rows",
+    },
+    {
+      tool: "menu_tax_config_get",
+      args: {},
+      path: "/v1/agent/menu/tax-config",
+      scope: "menu:read",
+      shape: "data_object",
+    },
+    {
+      tool: "menu_ingredients_list",
+      args: { page: 2, limit: 25, search: "queso", category: "lacteos", type: "food", is_resale: true, show_archived: false, unit: "kg" },
+      path: "/v1/agent/menu/ingredients",
+      query: { page: "2", limit: "25", search: "queso", category: "lacteos", type: "food", is_resale: "true", show_archived: "false", unit: "kg" },
+      scope: "menu:read",
+      shape: "data_rows",
+      paginates: true,
+    },
+    {
+      tool: "menu_ingredient_match",
+      args: { name: "Queso", threshold: 0.5 },
+      path: "/v1/agent/menu/ingredients/match",
+      query: { name: "Queso", threshold: "0.5" },
+      scope: "menu:read",
+      shape: "data_object",
+    },
+    {
+      tool: "menu_ingredient_get",
+      args: { ingredient_id: PROFILE_ID },
+      requestPath: `/v1/agent/menu/ingredients/${PROFILE_ID}`,
+      contractPath: "/v1/agent/menu/ingredients/{ingredient_id}",
+      scope: "menu:read",
+      shape: "data_object",
+    },
+    {
+      tool: "menu_ingredient_variants",
+      args: { ingredient_id: PROFILE_ID },
+      requestPath: `/v1/agent/menu/ingredients/${PROFILE_ID}/variants`,
+      contractPath: "/v1/agent/menu/ingredients/{ingredient_id}/variants",
+      scope: "menu:read",
+      shape: "data_rows",
+    },
+    {
+      tool: "menu_warehouse_categories_list",
+      args: { search: "Beb", limit: 10, include_archived: true },
+      path: "/v1/agent/menu/warehouse-categories",
+      query: { search: "Beb", limit: "10", include_archived: "true" },
+      scope: "warehouse:read",
+      shape: "data_rows",
+    },
+    {
+      tool: "menu_purchase_units_by_ingredient",
+      args: { ingredient_id: PROFILE_ID, active_only: false },
+      requestPath: `/v1/agent/menu/purchase-units/by-ingredient/${PROFILE_ID}`,
+      contractPath: "/v1/agent/menu/purchase-units/by-ingredient/{ingredient_id}",
+      query: { active_only: "false" },
+      scope: "warehouse:read",
+      shape: "data_rows",
+    },
+    {
+      tool: "menu_incomplete_resale_list",
+      args: {},
+      path: "/v1/agent/menu/incomplete-resale",
+      scope: "warehouse:read",
+      shape: "data_rows",
+    },
+  ];
+
+  await withApiResponder(responder, async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    for (const c of cases) {
+      const tool = tools.find((t) => t.name === c.tool);
+      assert.ok(tool, `missing tool ${c.tool}`);
+      assert.equal(tool.annotations?.readOnlyHint, true, `${c.tool} readOnlyHint`);
+
+      requests.length = 0;
+      const res = await client.callTool({ name: c.tool, arguments: c.args });
+      assert.notEqual(res.isError, true, `${c.tool} failed: ${JSON.stringify(res)}`);
+      assert.equal(requests.length, 1, `${c.tool} should make one request`);
+      const reqUrl = new URL(requests[0].url, "http://localhost");
+      assert.equal(requests[0].method, "GET", `${c.tool} method`);
+      assert.equal(reqUrl.pathname, c.requestPath ?? c.path, `${c.tool} request path`);
+      const expectedQuery = c.query ?? {};
+      assert.equal(reqUrl.searchParams.size, Object.keys(expectedQuery).length, `${c.tool} exact query keys`);
+      for (const [key, value] of Object.entries(expectedQuery)) {
+        assert.equal(reqUrl.searchParams.get(key), value, `${c.tool} query.${key}`);
+      }
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, true);
+      assert.equal(env.command, c.tool.replace(/_/g, " "));
+      assert.equal(env.method, "GET");
+      assert.equal(env.path, c.contractPath ?? c.path, `${c.tool} envelope path`);
+      assert.equal(env.scope, c.scope, `${c.tool} scope`);
+      assert.equal(env.paginates, c.paginates ?? false, `${c.tool} paginates`);
+      if (c.shape === "data_rows") {
+        assert.ok(Array.isArray(env.rows));
+        assert.equal(env.data, null);
+      } else {
+        assert.equal(env.rows.length, 1, `${c.tool} rows from data_object`);
+        assert.ok(env.data && typeof env.data === "object", `${c.tool} data object`);
+      }
+      if (c.tool === "menu_stations_list") {
+        assert.deepEqual(env.rows, [{ id: "row-1" }], "fields filter applied");
+        assert.deepEqual(env.applied_fields, ["id"]);
+      }
+      if (c.paginates) {
+        assert.deepEqual(env.pagination, { limit: 25, page: 2, total: 30, hasMore: false });
+      }
+
+      requests.length = 0;
+      const dry = await client.callTool({ name: c.tool, arguments: { ...c.args, dry_run: true } });
+      assert.notEqual(dry.isError, true, `${c.tool} dry_run failed: ${JSON.stringify(dry)}`);
+      const dryOut = parseResult(dry);
+      assert.equal(dryOut.dry_run, true);
+      assert.equal(dryOut.method, "GET");
+      const dryUrl = new URL(dryOut.path, "http://localhost");
+      assert.equal(dryUrl.pathname, c.requestPath ?? c.path, `${c.tool} dry_run path`);
+      assert.equal(dryUrl.searchParams.size, Object.keys(c.query ?? {}).length, `${c.tool} dry_run query keys`);
+      assert.equal(requests.length, 0, `${c.tool} dry_run should make no API call`);
+    }
+  });
+});
+
+test("support catalog reads validate UUIDs and required name without API call", async () => {
+  await withApiResponder(() => ({ status: 200, body: { success: true, data: [] } }), async ({ client, requests }) => {
+    for (const [tool, args] of [
+      ["menu_ingredient_get", { ingredient_id: "nope" }],
+      ["menu_ingredient_variants", { ingredient_id: "nope" }],
+      ["menu_purchase_units_by_ingredient", { ingredient_id: "nope" }],
+    ]) {
+      const res = await client.callTool({ name: tool, arguments: args });
+      assert.equal(res.isError, true, `${tool} should reject invalid UUID`);
+      const env = parseResult(res);
+      assert.equal(env.schema_version, "waro.agent.v1");
+      assert.equal(env.ok, false);
+      assert.equal(env.error.kind, "validation");
+    }
+    const missing = await client.callTool({ name: "menu_ingredient_get", arguments: {} });
+    assert.equal(missing.isError, true);
+    const matchBlank = await client.callTool({ name: "menu_ingredient_match", arguments: { name: "   " } });
+    assert.equal(matchBlank.isError, true);
+    const blankEnv = parseResult(matchBlank);
+    assert.equal(blankEnv.error.kind, "validation");
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("menu_product_set_image accepts only source_url, rejects data/base64 and returns permanent URL", async () => {
+  const sourceUrl = "https://example.com/producto.png";
+  const responder = ({ method, url, body }) => {
+    if (method === "POST" && url === "/v1/agent/menu/products/upload-image") {
+      assert.deepEqual(body, { source_url: sourceUrl });
+      return {
+        status: 200,
+        body: {
+          success: true,
+          data: { url: "https://pub-123.r2.dev/product-images/tenant/uuid.png" },
+          meta: { tenantId: "t1", tokenId: "tk1", resource: "product_image" },
+        },
+      };
+    }
+    return { status: 500, body: { detail: "unexpected" } };
+  };
+
+  await withApiResponder(responder, async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === "menu_product_set_image");
+    assert.ok(tool, "missing menu_product_set_image");
+    assert.equal(tool.annotations?.readOnlyHint, false);
+    const props = Object.keys(tool.inputSchema.properties ?? {});
+    assert.ok(props.includes("source_url"));
+    for (const forbidden of ["file", "image_base64", "base64", "multipart"]) {
+      assert.equal(props.includes(forbidden), false, `source_url only, no ${forbidden}`);
+    }
+
+    const dataUri = await client.callTool({ name: "menu_product_set_image", arguments: { source_url: "data:image/png;base64,AAAA" } });
+    assert.equal(dataUri.isError, true);
+    const dataEnv = parseResult(dataUri);
+    assert.equal(dataEnv.schema_version, "waro.agent.v1");
+    assert.equal(dataEnv.ok, false);
+    assert.equal(dataEnv.error.kind, "validation");
+    assert.match(dataEnv.error.message, /data: URIs and base64 are not supported/);
+    assert.equal(requests.length, 0);
+
+    const rawBase64 = await client.callTool({ name: "menu_product_set_image", arguments: { source_url: "aGVsbG8=" } });
+    assert.equal(rawBase64.isError, true);
+    assert.equal(requests.length, 0);
+
+    const dry = await client.callTool({ name: "menu_product_set_image", arguments: { source_url: sourceUrl, dry_run: true } });
+    assert.notEqual(dry.isError, true, `dry_run failed: ${JSON.stringify(dry)}`);
+    const dryOut = parseResult(dry);
+    assert.equal(dryOut.dry_run, true);
+    assert.equal(dryOut.method, "POST");
+    assert.equal(dryOut.path, "/v1/agent/menu/products/upload-image");
+    assert.deepEqual(dryOut.body, { source_url: sourceUrl });
+    assert.equal(requests.length, 0);
+
+    const res = await client.callTool({ name: "menu_product_set_image", arguments: { source_url: sourceUrl } });
+    assert.notEqual(res.isError, true, `set_image failed: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "POST");
+    assert.equal(requests[0].url, "/v1/agent/menu/products/upload-image");
+    assert.deepEqual(requests[0].body, { source_url: sourceUrl });
+    const env = parseResult(res);
+    assert.equal(env.schema_version, "waro.agent.v1");
+    assert.equal(env.ok, true);
+    assert.equal(env.command, "menu product set image");
+    assert.equal(env.scope, "menu:write");
+    assert.deepEqual(env.data, { url: "https://pub-123.r2.dev/product-images/tenant/uuid.png" });
+    assert.deepEqual(env.rows, [{ url: "https://pub-123.r2.dev/product-images/tenant/uuid.png" }]);
+  });
+
+  await withApiResponder(() => ({ status: 400, body: { detail: "source_url must use https" } }), async ({ client }) => {
+    const res = await client.callTool({ name: "menu_product_set_image", arguments: { source_url: "http://example.com/a.png" } });
+    assert.equal(res.isError, true);
+    const env = parseResult(res);
+    assert.equal(env.error.kind, "api");
+    assert.match(env.error.message, /source_url must use https/);
+  });
+});
+
+test("menu_product_convert_to_resale composes ingredient + product update with dry_run and rollback", async () => {
+  const product = {
+    id: PROFILE_ID,
+    name: "Cerveza Artesanal",
+    category_name: "Bebidas",
+    is_resale: false,
+    is_combo: false,
+    open_priced: false,
+    product_base_type_id: null,
+    ingredients: [],
+    recipe_bases: [],
+    recipe_base_ids: [],
+    modifier_groups: [],
+  };
+  const responder = ({ method, url }) => {
+    if (method === "GET" && url === `/v1/agent/menu/products/${PROFILE_ID}`) {
+      return { status: 200, body: { success: true, data: product, meta: { tenantId: "t1", tokenId: "tk1" } } };
+    }
+    if (method === "POST" && url === "/v1/agent/menu/ingredients") {
+      return { status: 200, body: { success: true, data: { id: PROFILE_ID, name: "Cerveza Artesanal", unit: "und", is_resale: true }, meta: { tenantId: "t1", tokenId: "tk1" } } };
+    }
+    if (method === "PUT" && url === `/v1/agent/menu/products/${PROFILE_ID}`) {
+      return {
+        status: 200,
+        body: {
+          success: true,
+          data: { id: PROFILE_ID, name: "Cerveza Artesanal", is_resale: true, allow_modifiers: false, ingredients: [{ ingredient_id: PROFILE_ID, quantity: 1, unit: "und" }] },
+          meta: { tenantId: "t1", tokenId: "tk1" },
+        },
+      };
+    }
+    return { status: 500, body: { detail: "unexpected" } };
+  };
+
+  await withApiResponder(responder, async ({ client, requests }) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === "menu_product_convert_to_resale");
+    assert.ok(tool, "missing menu_product_convert_to_resale");
+    assert.equal(tool.annotations?.readOnlyHint, false);
+    for (const key of ["product_id", "resale_unit_weight_gr", "resale_unit_weight_unit", "resale_ingredient_type", "resale_ingredient_category"]) {
+      assert.ok(key in tool.inputSchema.properties, `missing ${key}`);
+    }
+
+    const bad = await client.callTool({ name: "menu_product_convert_to_resale", arguments: { product_id: "nope", resale_unit_weight_gr: 500 } });
+    assert.equal(bad.isError, true);
+    const badEnv = parseResult(bad);
+    assert.equal(badEnv.schema_version, "waro.agent.v1");
+    assert.equal(badEnv.error.kind, "validation");
+    assert.equal(requests.length, 0);
+
+    const dry = await client.callTool({
+      name: "menu_product_convert_to_resale",
+      arguments: { product_id: PROFILE_ID, resale_unit_weight_gr: 500, resale_unit_weight_unit: "ml", resale_ingredient_type: "supply", resale_ingredient_category: "Bebidas", dry_run: true },
+    });
+    assert.notEqual(dry.isError, true, `dry_run failed: ${JSON.stringify(dry)}`);
+    const dryOut = parseResult(dry);
+    const draftIngredient = {
+      name: "<product name>",
+      unit: "und",
+      type: "supply",
+      category: "Bebidas",
+      is_resale: true,
+      unit_weight_gr: 500,
+      unit_weight_unit: "ml",
+      purchase_units: [{ purchase_unit: "und", is_default: true }],
+    };
+    assert.equal(dryOut.dry_run, true);
+    assert.equal(dryOut.method, "POST");
+    assert.equal(dryOut.path, "/v1/agent/menu/ingredients");
+    assert.deepEqual(dryOut.body, draftIngredient);
+    assert.equal(dryOut.calls.length, 2);
+    assert.deepEqual(dryOut.calls[0], { method: "POST", path: "/v1/agent/menu/ingredients", body: draftIngredient });
+    assert.deepEqual(dryOut.calls[1], {
+      method: "PUT",
+      path: `/v1/agent/menu/products/${PROFILE_ID}`,
+      body: { is_resale: true, allow_modifiers: false, ingredients: [{ ingredient_id: "<ingredient_id from step 1>", quantity: 1, unit: "und" }] },
+    });
+    assert.deepEqual(dryOut.requires_scopes, ["warehouse:write", "menu:write"]);
+    assert.equal(requests.length, 0);
+
+    const res = await client.callTool({ name: "menu_product_convert_to_resale", arguments: { product_id: PROFILE_ID, resale_unit_weight_gr: 500 } });
+    assert.notEqual(res.isError, true, `convert failed: ${JSON.stringify(res)}`);
+    assert.equal(requests.length, 3);
+    assert.equal(requests[0].method, "GET");
+    assert.equal(requests[0].url, `/v1/agent/menu/products/${PROFILE_ID}`);
+    assert.equal(requests[1].method, "POST");
+    assert.equal(requests[1].url, "/v1/agent/menu/ingredients");
+    assert.deepEqual(requests[1].body, {
+      name: "Cerveza Artesanal",
+      unit: "und",
+      type: "food",
+      category: "Bebidas",
+      is_resale: true,
+      unit_weight_gr: 500,
+      unit_weight_unit: "gr",
+      purchase_units: [{ purchase_unit: "und", is_default: true }],
+    });
+    assert.equal(requests[2].method, "PUT");
+    assert.equal(requests[2].url, `/v1/agent/menu/products/${PROFILE_ID}`);
+    assert.deepEqual(requests[2].body, {
+      is_resale: true,
+      allow_modifiers: false,
+      ingredients: [{ ingredient_id: PROFILE_ID, quantity: 1, unit: "und" }],
+    });
+    const env = parseResult(res);
+    assert.equal(env.schema_version, "waro.agent.v1");
+    assert.equal(env.ok, true);
+    assert.equal(env.command, "menu product convert to resale");
+    assert.equal(env.scope, "warehouse:write+menu:write");
+    assert.equal(env.method, "PUT");
+    assert.equal(env.path, "/v1/agent/menu/products/{product_id}");
+    assert.equal(env.data.id, PROFILE_ID);
+    assert.equal(env.data.is_resale, true);
+    assert.equal(env.data.resale_ingredient_id, PROFILE_ID);
+    assert.equal(env.rows[0].resale_ingredient_id, PROFILE_ID);
+  });
+
+  // Eligibility guardrails mirror convert-to-resale rules before creating any ingredient.
+  for (const [label, override, pattern] of [
+    ["already resale", { is_resale: true }, /already resale/],
+    ["combo", { is_combo: true }, /Combos cannot be converted/],
+    ["open priced", { open_priced: true }, /Open-priced products cannot be converted/],
+    ["with recipe", { ingredients: [{ ingredient_id: PROFILE_ID, quantity: 1, unit: "und" }] }, /remove them before converting/],
+    ["with modifiers", { modifier_groups: [{ id: PROFILE_ID, name: "Extras" }] }, /modifier groups/],
+  ]) {
+    await withApiResponder(
+      () => ({ status: 200, body: { success: true, data: { ...product, ...override }, meta: { tenantId: "t1", tokenId: "tk1" } } }),
+      async ({ client, requests }) => {
+        const res = await client.callTool({ name: "menu_product_convert_to_resale", arguments: { product_id: PROFILE_ID, resale_unit_weight_gr: 500 } });
+        assert.equal(res.isError, true, `${label} should be rejected`);
+        const env = parseResult(res);
+        assert.equal(env.error.kind, "validation");
+        assert.match(env.error.message, pattern);
+        assert.equal(requests.length, 1, `${label} should only GET product`);
+      },
+    );
+  }
+
+  // PUT failure rolls back the newly created ingredient.
+  await withApiResponder(({ method }) => {
+    if (method === "GET") return { status: 200, body: { success: true, data: product, meta: {} } };
+    if (method === "POST") return { status: 200, body: { success: true, data: { id: PROFILE_ID }, meta: {} } };
+    if (method === "PUT") return { status: 500, body: { detail: "boom" } };
+    if (method === "DELETE") return { status: 200, body: { success: true, data: { deleted: true }, meta: {} } };
+    return { status: 500, body: { detail: "unexpected" } };
+  }, async ({ client, requests }) => {
+    const res = await client.callTool({ name: "menu_product_convert_to_resale", arguments: { product_id: PROFILE_ID, resale_unit_weight_gr: 500 } });
+    assert.equal(res.isError, true);
+    const env = parseResult(res);
+    assert.equal(env.error.kind, "api");
+    assert.match(env.error.message, /Product update failed: Server error \(500\)/);
+    assert.match(env.error.message, /was rolled back/);
+    assert.deepEqual(requests.map((r) => r.method), ["GET", "POST", "PUT", "DELETE"]);
+    assert.equal(requests[3].url, `/v1/agent/menu/ingredients/${PROFILE_ID}`);
+    assert.match(requests[3].body.reason, /rollback: convert product/);
+  });
+
+  // Cleanup failure surfaces the orphan ingredient id for manual remediation.
+  await withApiResponder(({ method }) => {
+    if (method === "GET") return { status: 200, body: { success: true, data: product, meta: {} } };
+    if (method === "POST") return { status: 200, body: { success: true, data: { id: PROFILE_ID }, meta: {} } };
+    if (method === "PUT") return { status: 422, body: { detail: "boom" } };
+    if (method === "DELETE") return { status: 500, body: { detail: "cleanup boom" } };
+    return { status: 500, body: { detail: "unexpected" } };
+  }, async ({ client }) => {
+    const res = await client.callTool({ name: "menu_product_convert_to_resale", arguments: { product_id: PROFILE_ID, resale_unit_weight_gr: 500 } });
+    assert.equal(res.isError, true);
+    const env = parseResult(res);
+    assert.match(env.error.message, /orphan ingredient .* remains; cleanup failed/);
+  });
+
+  // Ingredient creation failure (e.g. duplicate name) stops before product update.
+  await withApiResponder(({ method }) => {
+    if (method === "GET") return { status: 200, body: { success: true, data: product, meta: {} } };
+    if (method === "POST") return { status: 409, body: { detail: "An ingredient named 'Cerveza Artesanal' already exists for this restaurant." } };
+    return { status: 500, body: { detail: "unexpected" } };
+  }, async ({ client, requests }) => {
+    const res = await client.callTool({ name: "menu_product_convert_to_resale", arguments: { product_id: PROFILE_ID, resale_unit_weight_gr: 500 } });
+    assert.equal(res.isError, true);
+    const env = parseResult(res);
+    assert.equal(env.error.kind, "api");
+    assert.match(env.error.message, /Ingredient creation failed: Conflict:/);
+    assert.deepEqual(requests.map((r) => r.method), ["GET", "POST"]);
+  });
 });
